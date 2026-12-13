@@ -23,6 +23,12 @@ VALUES ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '11111111-1111-1111-1111-1111111
 INSERT INTO public.tests (id, user_id, name, source, exam_type, test_date, max_marks, marks_obtained)
 VALUES ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', '11111111-1111-1111-1111-111111111111', 'User A Test', 'Quizrr', 'JEE Main', '2026-12-10', 300, 210);
 
+INSERT INTO public.report_cards (id, user_id, period_type, period_start, period_end, title)
+VALUES ('cccccccc-cccc-cccc-cccc-cccccccccccc', '11111111-1111-1111-1111-111111111111', 'weekly', '2026-12-07', '2026-12-13', 'User A Weekly Report');
+
+INSERT INTO public.ai_conversations (id, user_id, title, active_mode)
+VALUES ('dddddddd-dddd-dddd-dddd-dddddddddddd', '11111111-1111-1111-1111-111111111111', 'User A Myno AI Chat', 'mentor');
+
 -- Switch session context to User B
 SELECT set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', true);
 
@@ -30,6 +36,8 @@ DO $$
 DECLARE
   leaked_tasks INT;
   leaked_tests INT;
+  leaked_reports INT;
+  leaked_ai INT;
   cross_insert_failed BOOLEAN := FALSE;
 BEGIN
   SELECT count(*) INTO leaked_tasks FROM public.tasks WHERE user_id = '11111111-1111-1111-1111-111111111111';
@@ -40,6 +48,16 @@ BEGIN
   SELECT count(*) INTO leaked_tests FROM public.tests WHERE user_id = '11111111-1111-1111-1111-111111111111';
   IF leaked_tests > 0 THEN
     RAISE EXCEPTION 'RLS VIOLATION: User B read User A tests (%)', leaked_tests;
+  END IF;
+
+  SELECT count(*) INTO leaked_reports FROM public.report_cards WHERE user_id = '11111111-1111-1111-1111-111111111111';
+  IF leaked_reports > 0 THEN
+    RAISE EXCEPTION 'RLS VIOLATION: User B read User A report_cards (%)', leaked_reports;
+  END IF;
+
+  SELECT count(*) INTO leaked_ai FROM public.ai_conversations WHERE user_id = '11111111-1111-1111-1111-111111111111';
+  IF leaked_ai > 0 THEN
+    RAISE EXCEPTION 'RLS VIOLATION: User B read User A ai_conversations (%)', leaked_ai;
   END IF;
 
   -- Attempt cross-user update

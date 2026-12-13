@@ -15,6 +15,8 @@ const EXPORT_TABLES: Array<Exclude<SyncEntityTable, 'profiles'>> = [
   'mistakes',
   'backlog_items',
   'sleep_logs',
+  'revision_schedules',
+  'report_cards',
 ];
 
 /**
@@ -30,7 +32,7 @@ export async function buildUserBackupJson(userId: string) {
   return {
     schemaVersion: 2 as const,
     exportedAt: new Date().toISOString(),
-    app: 'ApexJEE-2028' as const,
+    app: 'CanonEvent-2028' as const,
     data,
   };
 }

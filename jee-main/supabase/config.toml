@@ -1,4 +1,4 @@
-project_id = "jee-2028-tracker"
+project_id = "canonevent-jee-2028"
 
 [api]
 enabled = true

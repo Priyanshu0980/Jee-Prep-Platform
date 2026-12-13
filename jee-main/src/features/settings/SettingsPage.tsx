@@ -52,12 +52,11 @@ import type { AccentTheme, DensityMode, ThemeMode } from '../../types/domain';
 type SettingsTab = 'account' | 'appearance' | 'study' | 'ai' | 'integrations' | 'data';
 
 const GEMINI_MODELS = [
-  { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Fast & Balanced)' },
-  { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (Deep Reasoning)' },
+  { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen (Default Balanced Workhorse)' },
+  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (High Speed)' },
   { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (Ultra Fast)' },
-  { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen (Agentic Workhorse)' },
   { id: 'gemini-4-neon', label: 'Gemini 4 Neon (Balanced Frontier)' },
-  { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon (Deep Frontier)' },
+  { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon (Deep Reasoning Frontier)' },
 ];
 
 export function SettingsPage() {
@@ -91,7 +90,7 @@ export function SettingsPage() {
 
   // AI BYOK state
   const [apiKeyInput, setApiKeyInput] = useState('');
-  const [selectedModel, setSelectedModel] = useState('gemini-2.5-flash');
+  const [selectedModel, setSelectedModel] = useState('gemini-4-hydrogen');
   const [aiBusy, setAiBusy] = useState(false);
 
   // Calendar state
@@ -226,7 +225,7 @@ export function SettingsPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `apexjee-2028-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `canonevent-2028-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -235,7 +234,7 @@ export function SettingsPage() {
     if (!user) return;
     const rows = await db[table].where('user_id').equals(user.id).toArray();
     const active = rows.filter((r) => !(r as { deleted_at?: string | null }).deleted_at);
-    exportRowsToCsv(active as unknown as Array<Record<string, unknown>>, `apexjee-${table}.csv`);
+    exportRowsToCsv(active as unknown as Array<Record<string, unknown>>, `canonevent-${table}.csv`);
   };
 
   const handleSelectBackupFile = async (file: File | undefined) => {
@@ -260,7 +259,7 @@ export function SettingsPage() {
     { id: 'account', label: 'Account', icon: <User className="h-4 w-4" /> },
     { id: 'appearance', label: 'Appearance', icon: <Sliders className="h-4 w-4" /> },
     { id: 'study', label: 'Study Preferences', icon: <CheckCircle2 className="h-4 w-4" /> },
-    { id: 'ai', label: 'AI (Gemini BYOK)', icon: <KeyRound className="h-4 w-4" /> },
+    { id: 'ai', label: 'myno AI (Gemini BYOK)', icon: <KeyRound className="h-4 w-4" /> },
     { id: 'integrations', label: 'Google Calendar', icon: <Calendar className="h-4 w-4" /> },
     { id: 'data', label: 'Data & Sync', icon: <Shield className="h-4 w-4" /> },
   ];

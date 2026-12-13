@@ -4,10 +4,9 @@ import { authenticateRequest } from '../_shared/auth.ts';
 import { encryptSecret, maskApiKey } from '../_shared/crypto.ts';
 
 const ALLOWED_MODELS = new Set([
-  'gemini-2.5-flash',
-  'gemini-2.5-pro',
-  'gemini-3.5-flash-lite',
   'gemini-4-hydrogen',
+  'gemini-3.8-flash',
+  'gemini-3.5-flash-lite',
   'gemini-4-neon',
   'gemini-4-carbon',
 ]);
@@ -87,7 +86,7 @@ serve(async (req: Request) => {
       const apiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
       const requestedModel = typeof body.model === 'string' && ALLOWED_MODELS.has(body.model)
         ? body.model
-        : 'gemini-2.5-flash';
+        : 'gemini-4-hydrogen';
 
       if (!apiKey || apiKey.length < 20 || apiKey.length > 256) {
         return jsonResponse({ error: 'Enter a valid Gemini API key.' }, 400);

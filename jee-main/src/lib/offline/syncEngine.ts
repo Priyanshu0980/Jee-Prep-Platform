@@ -18,6 +18,8 @@ const SYNC_TABLES: SyncEntityTable[] = [
   'mistakes',
   'backlog_items',
   'sleep_logs',
+  'revision_schedules',
+  'report_cards',
 ];
 
 function getDexieTable(name: SyncEntityTable): Table<Record<string, unknown>, string> {

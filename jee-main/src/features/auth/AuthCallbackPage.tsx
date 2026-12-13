@@ -1,16 +1,16 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { AlertCircle } from 'lucide-react';
+import { BrandLogo } from '../../components/ui/BrandLogo';
+import { OrbitLoader } from '../../components/ui/OrbitLoader';
 import { supabase } from '../../lib/supabase/client';
-import { useAuth } from '../../hooks/useAuth';
+import { pullUserSnapshotFromSupabase } from '../../lib/offline/syncEngine';
 
 export function AuthCallbackPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { updatePassword } = useAuth();
-  const [status, setStatus] = useState<'processing' | 'recovery' | 'error'>('processing');
+  const [status, setStatus] = useState<'processing' | 'error'>('processing');
   const [errorMsg, setErrorMsg] = useState('');
-  const [newPassword, setNewPassword] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -19,7 +19,7 @@ export function AuthCallbackPage() {
       if (!supabase) {
         if (active) {
           setStatus('error');
-          setErrorMsg('Supabase is not configured.');
+          setErrorMsg('Supabase is not configured in this environment.');
         }
         return;
       }
@@ -45,20 +45,25 @@ export function AuthCallbackPage() {
         }
       }
 
-      if (searchParams.get('type') === 'recovery' || window.location.hash.includes('type=recovery')) {
-        if (active) setStatus('recovery');
-        return;
-      }
-
       const { data } = await supabase.auth.getSession();
       if (!active) return;
 
-      if (data.session) {
-        navigate('/app', { replace: true });
-      } else {
+      const user = data.session?.user;
+      if (!user) {
         setStatus('error');
-        setErrorMsg('Session could not be verified. Please sign in again.');
+        setErrorMsg('Google authentication session could not be verified. Please try signing in again.');
+        return;
       }
+
+      await pullUserSnapshotFromSupabase(user.id).catch(() => {});
+      const { data: profileRow } = await supabase
+        .from('profiles')
+        .select('onboarding_completed')
+        .eq('id', user.id)
+        .maybeSingle();
+
+      if (!active) return;
+      navigate(profileRow?.onboarding_completed ? '/app' : '/onboarding', { replace: true });
     }
 
     void handleCallback();
@@ -67,59 +72,33 @@ export function AuthCallbackPage() {
     };
   }, [navigate, searchParams]);
 
-  const handleSaveNewPassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      await updatePassword(newPassword);
-      navigate('/app', { replace: true });
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to update password.');
-    }
-  };
-
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[var(--bg-base)] px-4">
-      <div className="w-full max-w-md rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 text-center">
-        {status === 'processing' && (
-          <div className="flex flex-col items-center gap-3 py-6">
-            <Loader2 className="h-8 w-8 animate-spin text-[var(--accent)]" />
-            <p className="text-sm text-[var(--text-secondary)]">Completing authentication...</p>
+    <main className="flex min-h-screen items-center justify-center bg-[var(--bg-primary)] px-4">
+      <div className="ce-surface-card w-full max-w-md rounded-3xl p-7 text-center">
+        <div className="flex justify-center">
+          <BrandLogo size={34} />
+        </div>
+
+        {status === 'processing' ? (
+          <div className="mt-4">
+            <OrbitLoader label="Verifying your Google session & syncing workspace..." />
           </div>
-        )}
-
-        {status === 'recovery' && (
-          <form onSubmit={handleSaveNewPassword} className="space-y-4 text-left">
-            <h2 className="font-display text-xl font-bold">Set a new password</h2>
-            {errorMsg && <p className="text-xs text-[var(--bad)]">{errorMsg}</p>}
-            <input
-              type="password"
-              required
-              minLength={8}
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="New password (min 8 chars)"
-              className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-base)] px-3.5 py-2.5 text-sm"
-            />
-            <button type="submit" className="w-full rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-white">
-              Update password &amp; continue
-            </button>
-          </form>
-        )}
-
-        {status === 'error' && (
-          <div className="space-y-4">
-            <h2 className="font-display text-xl font-bold text-[var(--bad)]">Authentication Error</h2>
+        ) : (
+          <div className="mt-6 space-y-4">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-500/15 text-rose-400">
+              <AlertCircle className="h-6 w-6" />
+            </div>
+            <h1 className="font-display text-lg font-bold text-[var(--text-primary)]">Sign-in could not be completed</h1>
             <p className="text-sm text-[var(--text-secondary)]">{errorMsg}</p>
-            <button
-              type="button"
-              onClick={() => navigate('/auth')}
-              className="rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white"
+            <Link
+              to="/auth"
+              className="inline-flex items-center justify-center rounded-xl bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--accent-electric)]"
             >
               Return to sign in
-            </button>
+            </Link>
           </div>
         )}
       </div>
-    </div>
+    </main>
   );
 }

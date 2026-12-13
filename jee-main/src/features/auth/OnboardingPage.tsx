@@ -66,10 +66,12 @@ export function OnboardingPage() {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[var(--bg-base)] px-4 py-10">
-      <div className="w-full max-w-xl rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 shadow-2xl sm:p-8">
-        <BrandLogo size={32} />
-        <h1 className="mt-5 font-display text-2xl font-bold">Configure your JEE 2028 workspace</h1>
+    <main className="flex min-h-screen items-center justify-center bg-[var(--bg-primary)] px-4 py-10">
+      <div className="ce-surface-card w-full max-w-xl rounded-3xl p-6 sm:p-8">
+        <BrandLogo size={34} animated />
+        <h1 className="mt-5 font-display text-2xl font-bold text-[var(--text-primary)]">
+          Set up your CanonEvent workspace
+        </h1>
         <p className="mt-1 text-sm text-[var(--text-secondary)]">
           Set your baseline targets. You can adjust everything anytime in Settings.
         </p>

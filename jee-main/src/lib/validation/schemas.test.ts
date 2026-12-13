@@ -41,11 +41,11 @@ describe('Zod validation schemas', () => {
     expect(ok.success).toBe(true);
   });
 
-  it('validates ApexJEE v2 backup envelope', () => {
+  it('validates CanonEvent v2 backup envelope', () => {
     const ok = backupEnvelopeSchema.safeParse({
       schemaVersion: 2,
-      exportedAt: '2026-12-13T10:00:00.000Z',
-      app: 'ApexJEE-2028',
+      exportedAt: '2026-12-14T10:00:00.000Z',
+      app: 'CanonEvent-2028',
       data: {
         tests: [],
       },

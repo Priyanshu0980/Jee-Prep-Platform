@@ -4,8 +4,10 @@ import {
   computeBacklogPriority,
   computeChapterMastery,
   computePracticeAccuracy,
+  computeReportCardData,
   computeSleepDurationMinutes,
   computeTestAnalytics,
+  resolveReportDateRange,
 } from './calculations';
 import type { MockTest, PracticeLog, StudySession, SyllabusChapter, TestPaper } from '../../types/domain';
 
@@ -279,5 +281,54 @@ describe('practice, sleep & study aggregation', () => {
     ];
     const map = aggregateStudyHoursByDay(sessions, 'Asia/Kolkata');
     expect(map['2026-12-13']?.totalSeconds).toBe(3600);
+  });
+
+  it('deterministically computes Weekly Report Card metrics and flags missing sections cleanly', () => {
+    const sessions: StudySession[] = [
+      {
+        id: 's1',
+        user_id: 'u1',
+        subject: 'Physics',
+        chapter_id: null,
+        chapter_name: 'Rotational Motion',
+        study_type: 'Study',
+        mode: 'stopwatch',
+        started_at: '2026-12-12T06:00:00.000Z',
+        ended_at: '2026-12-12T09:00:00.000Z',
+        duration_seconds: 10800,
+        notes: '',
+        is_manual: false,
+        client_op_id: null,
+        version: 1,
+        updated_at: '2026-12-12T09:00:00.000Z',
+        deleted_at: null,
+      },
+    ];
+    const range = resolveReportDateRange('weekly', sessions, [], [], 'Asia/Kolkata', new Date('2026-12-14T12:00:00Z'));
+    expect(range.periodStart).toBe('2026-12-08');
+    expect(range.periodEnd).toBe('2026-12-14');
+
+    const report = computeReportCardData({
+      periodType: 'weekly',
+      periodStart: range.periodStart,
+      periodEnd: range.periodEnd,
+      prevStart: range.prevStart,
+      prevEnd: range.prevEnd,
+      dailyGoalHours: 10,
+      timeZone: 'Asia/Kolkata',
+      sessions,
+      practiceLogs: [],
+      tests: [],
+      testPapers: [],
+      chapters: [],
+      progressList: [],
+      backlogs: [],
+      mistakes: [],
+    });
+
+    expect(report.measuredSummary.totalStudySeconds).toBe(10800);
+    expect(report.measuredSummary.activeDays).toBe(1);
+    expect(report.calculatedMetrics.practiceAccuracyPct).toBeNull();
+    expect(report.calculatedMetrics.missingDataNotices.length).toBeGreaterThanOrEqual(2);
   });
 });

@@ -1,98 +1,73 @@
-# Step-by-Step External Configuration Guide
+# CanonEvent Local Setup Guide
 
-Follow this checklist in order to take your rebuilt **ApexJEE 2028** deployment live.
-
----
-
-## 1. Supabase Database Migrations & RLS
-
-1. Open your **Supabase Dashboard** -> **SQL Editor**.
-2. **Verify Backup First:** Confirm you have your legacy JSON backup saved safely before cleaning up old records.
-3. Run [`supabase/migrations/202612130001_initial_jee2028_schema.sql`](supabase/migrations/202612130001_initial_jee2028_schema.sql) in the SQL Editor.
-   - This creates all 17 normalized tables, triggers, `mistake-attachments` Storage bucket, and strict Row Level Security (`auth.uid() = user_id`) policies.
-4. *(Optional Explicit Legacy Cleanup)* Run [`supabase/migrations/202612130002_legacy_cleanup_and_reset.sql`](supabase/migrations/202612130002_legacy_cleanup_and_reset.sql) to archive `tracker_data` into `legacy_tracker_data_archive` and remove legacy Board/II PUC blobs.
-5. *(Recommended Verification)* Run [`supabase/tests/rls_multi_user_verification.sql`](supabase/tests/rls_multi_user_verification.sql) inside a rolled-back transaction to confirm User B cannot read, modify, delete, or spoof User A's records.
+Follow this step-by-step guide to run CanonEvent locally before connecting your new Supabase and Vercel projects.
 
 ---
 
-## 2. Supabase Edge Functions & Secrets (Required for Gemini BYOK, Calendar & Account Deletion)
+## 1. Prerequisites
 
-Install or use the Supabase CLI (`npx supabase`):
+- **Node.js 20+** and **npm 10+**
+- **Git**
+- A fresh **Supabase** account/project (see [SUPABASE_SETUP.md](./SUPABASE_SETUP.md))
+- A **Google Cloud** OAuth Client ID & Secret for `"Continue with Google"` (see [GOOGLE_OAUTH_SETUP.md](./GOOGLE_OAUTH_SETUP.md))
+
+---
+
+## 2. Install Dependencies
+
+From the project folder (`jee-main`):
 
 ```bash
-# 1. Login and link your project
-npx supabase login
-npx supabase link --project-ref <your-project-ref>
-
-# 2. Generate a strong 64-char encryption secret and set Edge Function secrets
-npx supabase secrets set AI_ENCRYPTION_SECRET=<64-char-random-hex-secret>
-
-# 3. Deploy all 4 Edge Functions
-npx supabase functions deploy ai-credentials
-npx supabase functions deploy ai-chat
-npx supabase functions deploy calendar
-npx supabase functions deploy account
+npm install
 ```
 
-*(Note: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` are injected automatically by Supabase inside Edge Functions.)*
+> **Windows PowerShell note**: If execution policy blocks `npm.ps1`, run `npm.cmd install` (or `& "C:\Program Files\nodejs\npm.cmd" install`).
 
 ---
 
-## 3. Google OAuth Login (Authentication)
+## 3. Configure Environment Variables
 
-1. Go to **Google Cloud Console** -> **APIs & Services** -> **Credentials**.
-2. Configure the **OAuth Consent Screen** (External, add your app name, support email, and scopes `email`, `profile`, `openid`).
-3. Create **OAuth 2.0 Client ID** -> **Web application**.
-4. Under **Authorized redirect URIs**, add your Supabase callback URL:
-   `https://<your-project-ref>.supabase.co/auth/v1/callback`
-5. Copy the **Client ID** and **Client Secret** into:
-   **Supabase Dashboard -> Authentication -> Providers -> Google** (Enable = ON).
-6. In **Supabase Dashboard -> Authentication -> URL Configuration**:
-   - **Site URL**: `https://<your-vercel-domain>`
-   - **Redirect URLs**:
-     - `http://localhost:5173/auth/callback`
-     - `https://<your-vercel-domain>/auth/callback`
-     - `https://*-<your-vercel-scope>.vercel.app/auth/callback` (if using preview branches)
-7. Set `VITE_GOOGLE_OAUTH_ENABLED=true` in Vercel Environment Variables and `.env.local`.
+1. Copy `.env.example` to `.env.local`:
 
----
+```bash
+cp .env.example .env.local
+```
 
-## 4. Optional Google Calendar Sync
+2. Fill in `.env.local` using credentials from your **new** Supabase project:
 
-1. In the same Google Cloud project, enable **Google Calendar API** (`APIs & Services -> Library -> Google Calendar API`).
-2. Create a Web OAuth Client (or add redirect URIs to your Calendar OAuth client):
-   - `http://localhost:5173/calendar/callback`
-   - `https://<your-vercel-domain>/calendar/callback`
-3. Set the secrets in Supabase Edge Functions:
-   ```bash
-   npx supabase secrets set GOOGLE_CALENDAR_CLIENT_ID=<your-client-id>
-   npx supabase secrets set GOOGLE_CALENDAR_CLIENT_SECRET=<your-client-secret>
-   ```
-4. Set `VITE_GOOGLE_CALENDAR_ENABLED=true` in Vercel Environment Variables.
+```env
+VITE_SUPABASE_URL=https://your-new-project-ref.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=your-new-supabase-publishable-key
+
+# Enable only after Google OAuth is configured in Supabase + Google Cloud:
+VITE_GOOGLE_OAUTH_ENABLED=false
+VITE_GOOGLE_CALENDAR_ENABLED=false
+
+VITE_APP_NAME=CanonEvent
+```
+
+### Important Git Security Note
+- Verify `.gitignore` excludes `.env`, `.env.local`, and `.env.*.local`.
+- If `.env.local` was ever committed to your Git history previously, rotate any exposed keys in the old/new project dashboard and scrub history before pushing public changes.
 
 ---
 
-## 5. Vercel Deployment
+## 4. Start the Local Development Server
 
-1. Import or connect `https://github.com/letharshcode/jee/` in **Vercel**.
-2. Build Settings (also configured in `vercel.json`):
-   - **Framework Preset**: Vite
-   - **Build Command**: `npm run build`
-   - **Output Directory**: `dist`
-3. Add **Environment Variables** (Production & Preview):
-   - `VITE_SUPABASE_URL`
-   - `VITE_SUPABASE_ANON_KEY`
-   - `VITE_GOOGLE_OAUTH_ENABLED` (`true` or `false`)
-   - `VITE_GOOGLE_CALENDAR_ENABLED` (`true` or `false`)
-   - `VITE_APP_NAME` (`ApexJEE 2028`)
-4. Deploy and verify `/`, `/auth`, `/auth/callback`, and `/app`.
+```bash
+npm run dev
+```
+
+Open `http://localhost:5173`.
+- `/` loads the public CanonEvent homepage without login.
+- `/auth` renders the Google-only sign-in screen (and honestly reports setup status if `VITE_SUPABASE_URL` or `VITE_GOOGLE_OAUTH_ENABLED` are not ready yet).
 
 ---
 
-## 6. How Each Student Adds Their Gemini API Key (BYOK)
+## 5. Production Readiness Checklist
 
-1. Visit [Google AI Studio](https://aistudio.google.com/app/apikey) and sign in with a Google account.
-2. Click **Create API Key** and copy the key (starts with `AIza...`).
-3. Open **ApexJEE 2028 -> Settings -> AI (Gemini BYOK)**.
-4. Paste the key, pick a model (e.g., `Gemini 2.5 Flash` or `Gemini 4 Hydrogen`), and click **Validate & Save Key**.
-5. The key is validated, encrypted server-side with AES-GCM, and never stored in browser `localStorage`.
+- [ ] New Supabase project created & all 3 SQL migrations applied ([SUPABASE_SETUP.md](./SUPABASE_SETUP.md))
+- [ ] Edge Function secrets set (`AI_ENCRYPTION_SECRET`) & 4 functions deployed
+- [ ] Google Cloud OAuth configured & Supabase Google Provider enabled ([GOOGLE_OAUTH_SETUP.md](./GOOGLE_OAUTH_SETUP.md))
+- [ ] `npm run typecheck`, `npm run lint`, `npm run test`, `npm run build`, and Playwright pass ([TESTING.md](./TESTING.md))
+- [ ] Vercel connected to GitHub with public `VITE_*` variables set ([VERCEL_DEPLOYMENT.md](./VERCEL_DEPLOYMENT.md))

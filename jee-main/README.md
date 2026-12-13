@@ -1,89 +1,51 @@
-# ApexJEE 2028 — JEE Main & JEE Advanced Preparation OS
+# CanonEvent — Make every effort count.
 
-A production-ready, multi-user, offline-first preparation and performance-tracking workspace built specifically for **JEE Main 2028** and **JEE Advanced 2028** aspirants (especially droppers).
+**CanonEvent** is a dark-first, offline-first **JEE Main & JEE Advanced 2028** preparation and performance-tracking workspace built with React, TypeScript, Vite, Tailwind CSS, IndexedDB (Dexie), and Supabase.
 
-> **Legacy Notice:** The previous single-file `JEE 2027` prototype and all Boards / II PUC features were archived safely outside the production build and cleanly removed from this codebase.
-
----
-
-## Core Features
-
-1. **Public SaaS Landing Page & Interactive Demo Preview (`/`)**
-   - Accessible without signing in, featuring an interactive multi-tab preview (Dashboard, Syllabus, Mock Analytics, AI Mentor, Consistency Heatmap) using clearly labelled sample data.
-2. **Multi-User Authentication & Onboarding (`/auth`, `/auth/callback`, `/onboarding`)**
-   - Email + password signup, sign in, password reset, and email confirmation.
-   - Google OAuth (`Continue with Google`) via Supabase Auth PKCE callback.
-   - Isolated per-user Supabase PostgreSQL data protected by strict Row Level Security (RLS) + user-partitioned local IndexedDB.
-3. **Core Preparation Modules (`/app/*`)**
-   - **Dashboard**: Real-time computed KPIs, 7-day study trend, subject mastery, priority tasks, spaced mistake reattempts due, and deterministic preparation insight.
-   - **Persistent Focus Player**: Spotify-inspired bottom focus bar + full timer view (Stopwatch, Pomodoro, Custom, Manual entry). Uses wall-clock timestamps and IndexedDB snapshots so elapsed time stays accurate across route navigation, tab sleep, screen lock, reload, and offline usage.
-   - **Syllabus Tracker**: Physics, Chemistry, Mathematics (`NTA-JEE-2025-v1` editable & importable catalog). Tracks Theory, Lectures, Notes, Examples, Practice, DPP, PYQ, Main/Adv Practice, R1–R3, Chapter Tests, Accuracy, Confidence, Weakness, Priority, and Topic checkpoints with a transparent configurable mastery formula.
-   - **Mock Tests & Analytics**: Manual entry (Quick & Detailed modes + Drafts) for Quizrr, Offline Coaching, Other Test Series, and Custom tests. Dedicated Paper 1, Paper 2, and Combined analytics for JEE Advanced; separate Main vs Advanced trend & comparison charts; never fabricates ranks or percentiles.
-   - **Practice Log**: Fast DPP/PYQ/Module/Coaching logging with weekly & monthly summaries and chapter accuracy rankings.
-   - **Mistake Notebook**: 8 error categories, image attachments (Supabase Storage `mistake-attachments`), spaced-revision scheduling, and flashcard review mode.
-   - **Backlog Manager**: 7 backlog types with explainable deterministic priority scoring + manual override + one-click scheduling.
-   - **Smart Study Planner**: Daily & Weekly views, drag-and-drop reordering, recurring tasks, and approval-gated plan suggestions.
-   - **Analytics & Consistency**: 26-week GitHub-inspired heatmap, Main/Adv readiness, and optional hideable Sleep & Routine log.
-   - **Built-in Gemini AI Mentor (BYOK)**: Each student provides their own Gemini API key encrypted server-side (AES-GCM) inside Supabase Edge Functions (`ai-credentials`, `ai-chat`). Supports JEE Mentor, Test Analyst, Study Planner (approval-first), and Doubt Assistant (multimodal image support) with SSE streaming and cancellation.
-   - **Optional Google Calendar Integration**: Separate OAuth consent via `calendar` Edge Function with idempotent event syncing.
-   - **Offline-First & PWA**: Dexie IndexedDB + idempotent outbox + conflict detection/resolution + Workbox service worker + JSON/CSV export & validated backup restore.
+> Built specifically for serious JEE 2028 aspirants and droppers. Contains **zero Boards or II PUC modules**.
 
 ---
 
-## Technology Stack
+## Core Architecture & Modules
 
-- **Frontend**: React 19, TypeScript, Vite, React Router v7, Tailwind CSS v4, Lucide Icons, Framer Motion, Recharts, TanStack Query, Zustand, Zod
-- **Offline & PWA**: Dexie (IndexedDB), `vite-plugin-pwa` (Workbox)
-- **Backend**: Supabase Auth, Supabase PostgreSQL + Row Level Security, Supabase Storage, Supabase Edge Functions (Deno)
-- **Testing**: Vitest, React Testing Library, `fake-indexeddb`, Playwright, `@axe-core/playwright`, TypeScript, ESLint
+### Public Experience
+- **Landing Page (`/`)**: Public product showcase with Hero, alternating editorial Feature Showcase, viewport-animated scope metrics, a static **Illustrative product preview**, How It Works, Benefits, 11 FAQs, CTA, and Footer.
+- **Google-Only Authentication (`/auth`, `/auth/callback`)**: Clean Supabase PKCE Google OAuth sign-in (`openid email profile`). Google Calendar remains disconnected unless explicitly authorized in Settings.
 
----
+### Authenticated Workspace (`/app`)
+1. **Overview (`/app`)**: Greeting, JEE 2028 countdown, daily study goal, syllabus mastery, upcoming/latest mock score, 7-day trend, priority tasks, spaced revisions due, and contextual `myno AI` insights.
+2. **Today (`/app/today`)**: Dedicated daily execution hub combining focus goal ring, persistent timer controls, today's tasks, due revisions/mistakes, daily notes, and rest-day toggle.
+3. **Syllabus (`/app/syllabus`)**: Versioned JEE Main & Advanced Physics, Chemistry, and Mathematics chapter catalog with transparent multi-component mastery scoring (never marked mastered by theory alone).
+4. **Tests (`/app/tests`)**: Manual entry & analytics for Mathongo Quizrr, offline coaching, and custom tests—supporting Quick Entry, Detailed Analysis, drafts, JEE Main, and JEE Advanced Paper 1 / Paper 2 / Combined comparisons.
+5. **Practice (`/app/practice`)**: Fast logging for DPPs, PYQs, modules, and coaching sheets with accuracy, difficulty, and Main/Advanced tagging.
+6. **Planner (`/app/planner`)**: Time-blocked daily & weekly planner, recurring tasks, and optional explicit Google Calendar synchronization.
+7. **Backlogs (`/app/backlogs`)**: Explainable deterministic priority scoring across weightage, prerequisite impact, overdue days, confidence gap, and estimated effort.
+8. **Mistakes (`/app/mistakes`)**: Categorized mistake notebook (Conceptual, Calculation, Formula, etc.) with spaced reattempt scheduling (`needs_review`, `reviewed`, `reattempted_ok`, `reattempted_fail`).
+9. **Analytics (`/app/analytics`)**: Deterministic study, test, practice, and GitHub-style consistency heatmap visualizations.
+10. **Reports (`/app/reports`)**: **Weekly, Monthly, and Overall Report Cards** separating Direct Measured Data, Deterministic Calculated Metrics, and structured `myno AI` commentary saved offline & in PostgreSQL.
+11. **Settings (`/app/settings`)**: Minimal 6-tab settings for Account (Google profile, logout, deletion), Appearance (Dark / AMOLED / Light), Study Preferences, `myno AI` (personal Gemini BYOK), Google Calendar, and Data/Export/Restore/Sync.
 
-## Local Development
-
-```bash
-# 1. Install dependencies
-npm install
-
-# 2. Configure environment variables
-cp .env.example .env.local
-# Edit .env.local with your Supabase URL and Anon/Publishable key
-
-# 3. Start dev server
-npm run dev
-
-# 4. Run full verification suite
-npm run typecheck
-npm run lint
-npm run test
-npm run build
-```
+### Persistent Cross-Page Tools
+- **Focus Player Bar**: Spotify-inspired bottom bar using wall-clock timestamps across navigation, tab inactivity, and browser refreshes.
+- **myno AI Floating Assistant**: Contextual bottom-right popup (mobile bottom sheet) aware of your active route and focused subject/chapter, powered strictly by your own server-encrypted Gemini API key.
 
 ---
 
-## Environment Variables
+## Documentation Guides
 
-See [`.env.example`](.env.example):
-
-- `VITE_SUPABASE_URL` — Public Supabase project URL
-- `VITE_SUPABASE_ANON_KEY` — Public Supabase publishable / anon key
-- `VITE_GOOGLE_OAUTH_ENABLED` — Set to `"true"` after configuring Google OAuth in Supabase
-- `VITE_GOOGLE_CALENDAR_ENABLED` — Set to `"true"` after configuring Google Calendar Edge Function secrets
-
-**Server-side Supabase Edge Function Secrets (NEVER prefix with `VITE_` or commit to Git):**
-- `AI_ENCRYPTION_SECRET` — Random 64+ character secret for AES-256-GCM encryption of user Gemini keys & Calendar tokens
-- `GOOGLE_CALENDAR_CLIENT_ID` — Google Cloud Web OAuth Client ID for Calendar sync
-- `GOOGLE_CALENDAR_CLIENT_SECRET` — Google Cloud Web OAuth Client Secret for Calendar sync
+| Guide | Purpose |
+| --- | --- |
+| [SETUP_GUIDE.md](./SETUP_GUIDE.md) | Local development installation & environment checklist |
+| [SUPABASE_SETUP.md](./SUPABASE_SETUP.md) | Creating a new Supabase project, SQL migrations, RLS & Edge Functions |
+| [GOOGLE_OAUTH_SETUP.md](./GOOGLE_OAUTH_SETUP.md) | Google Cloud OAuth 2.0 setup for Google-only sign-in |
+| [GEMINI_SETUP.md](./GEMINI_SETUP.md) | User BYOK Gemini API key encryption & myno AI setup |
+| [VERCEL_DEPLOYMENT.md](./VERCEL_DEPLOYMENT.md) | Deploying CanonEvent from GitHub to Vercel |
+| [TESTING.md](./TESTING.md) | Running typecheck, lint, unit tests, Playwright E2E, Axe & RLS verification |
 
 ---
 
-## External Setup Checklist (Supabase, Google OAuth, Google Calendar, Vercel)
+## Security Rules
 
-See [SETUP_GUIDE.md](SETUP_GUIDE.md) for non-expert step-by-step instructions covering:
-1. Applying SQL migrations (`supabase/migrations/202612130001_initial_jee2028_schema.sql` and `202612130002_legacy_cleanup_and_reset.sql`)
-2. Running the RLS multi-user verification test (`supabase/tests/rls_multi_user_verification.sql`)
-3. Deploying Edge Functions (`ai-credentials`, `ai-chat`, `calendar`, `account`) and setting secrets
-4. Configuring Google OAuth Login in Supabase Auth
-5. Configuring optional Google Calendar OAuth in Google Cloud
-6. Setting up Vercel Production & Preview deployments
-7. How individual students create and add their personal Gemini API key
+- Never commit `.env`, `.env.local`, service-role keys, OAuth client secrets, or `AI_ENCRYPTION_SECRET`.
+- Every user-owned PostgreSQL table enforces `auth.uid() = user_id` Row Level Security.
+- Gemini API keys live encrypted (AES-GCM) inside `public.user_ai_credentials`, readable only by Edge Functions (`ai-credentials`, `ai-chat`) after verifying JWT authentication.

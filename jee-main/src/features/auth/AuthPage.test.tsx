@@ -5,8 +5,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { AuthProvider } from '../../hooks/useAuth';
 import { AuthPage } from './AuthPage';
 
-describe('AuthPage', () => {
-  it('renders email/password sign in, Google OAuth button, and switches to signup/forgot modes', async () => {
+describe('AuthPage (Google-Only)', () => {
+  it('renders CanonEvent Google-only sign in without email/password forms', async () => {
     const user = userEvent.setup();
     render(
       <MemoryRouter>
@@ -16,14 +16,17 @@ describe('AuthPage', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/Sign in to your workspace/i);
-    expect(screen.getByRole('button', { name: /Continue with Google/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/Sign in to CanonEvent/i);
+    const googleBtn = screen.getByRole('button', { name: /Continue with Google/i });
+    expect(googleBtn).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /Create an account/i }));
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/Create your JEE 2028 account/i);
+    // Ensure zero email/password fields or signup/forgot toggles exist
+    expect(screen.queryByPlaceholderText(/password/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/email/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Forgot password/i)).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /Back to sign in/i }));
-    await user.click(screen.getByRole('button', { name: /Forgot password\?/i }));
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/Reset your password/i);
+    // Clicking Continue with Google reports honest config error when unconfigured
+    await user.click(googleBtn);
+    expect(screen.getByRole('alert')).toHaveTextContent(/not connected|VITE_GOOGLE_OAUTH_ENABLED/i);
   });
 });

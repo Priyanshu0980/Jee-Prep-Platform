@@ -35,7 +35,7 @@ export function StatCard({
 }) {
   const toneClass =
     tone === 'accent'
-      ? 'text-[var(--accent)]'
+      ? 'text-[var(--accent-fg)]'
       : tone === 'ok'
         ? 'text-[var(--ok)]'
         : tone === 'warn'

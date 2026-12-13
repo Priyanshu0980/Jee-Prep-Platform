@@ -1,5 +1,7 @@
 import Dexie, { type Table } from 'dexie';
 import type {
+  AiConversation,
+  AiMessage,
   BacklogItem,
   ChapterProgress,
   DailyNote,
@@ -7,6 +9,8 @@ import type {
   MockTest,
   OutboxOperation,
   PracticeLog,
+  ReportCard,
+  RevisionSchedule,
   SleepLog,
   StudySession,
   StudyTask,
@@ -31,7 +35,7 @@ export interface ActiveTimerSnapshot {
   updatedAtMs: number;
 }
 
-export class ApexJeeOfflineDB extends Dexie {
+export class CanonEventOfflineDB extends Dexie {
   profiles!: Table<UserProfile, string>;
   syllabus_chapters!: Table<SyllabusChapter, string>;
   chapter_progress!: Table<ChapterProgress, string>;
@@ -44,10 +48,14 @@ export class ApexJeeOfflineDB extends Dexie {
   mistakes!: Table<MistakeEntry, string>;
   backlog_items!: Table<BacklogItem, string>;
   sleep_logs!: Table<SleepLog, string>;
+  revision_schedules!: Table<RevisionSchedule, string>;
+  report_cards!: Table<ReportCard, string>;
+  ai_conversations!: Table<AiConversation, string>;
+  ai_messages!: Table<AiMessage, string>;
   outbox!: Table<OutboxOperation, string>;
   active_timers!: Table<ActiveTimerSnapshot, string>;
 
-  constructor(name = 'apexjee_2028_db') {
+  constructor(name = 'canonevent_2028_db') {
     super(name);
     this.version(1).stores({
       profiles: 'id',
@@ -62,13 +70,17 @@ export class ApexJeeOfflineDB extends Dexie {
       mistakes: 'id, user_id, next_review_date, status, deleted_at',
       backlog_items: 'id, user_id, status, subject, deleted_at',
       sleep_logs: 'id, user_id, [user_id+sleep_date], deleted_at',
+      revision_schedules: 'id, user_id, due_date, status, deleted_at',
+      report_cards: 'id, user_id, period_type, period_start, deleted_at',
+      ai_conversations: 'id, user_id, updated_at, deleted_at',
+      ai_messages: 'id, user_id, conversation_id, created_at',
       outbox: 'op_id, user_id, status, table, record_id, client_timestamp',
       active_timers: 'user_id',
     });
   }
 }
 
-export const db = new ApexJeeOfflineDB();
+export const db = new CanonEventOfflineDB();
 
 export async function clearAllLocalDataForUser(userId: string): Promise<void> {
   await db.transaction(
@@ -86,6 +98,10 @@ export async function clearAllLocalDataForUser(userId: string): Promise<void> {
       db.mistakes,
       db.backlog_items,
       db.sleep_logs,
+      db.revision_schedules,
+      db.report_cards,
+      db.ai_conversations,
+      db.ai_messages,
       db.outbox,
       db.active_timers,
     ],
@@ -102,6 +118,10 @@ export async function clearAllLocalDataForUser(userId: string): Promise<void> {
       await db.mistakes.where('user_id').equals(userId).delete();
       await db.backlog_items.where('user_id').equals(userId).delete();
       await db.sleep_logs.where('user_id').equals(userId).delete();
+      await db.revision_schedules.where('user_id').equals(userId).delete();
+      await db.report_cards.where('user_id').equals(userId).delete();
+      await db.ai_conversations.where('user_id').equals(userId).delete();
+      await db.ai_messages.where('user_id').equals(userId).delete();
       await db.outbox.where('user_id').equals(userId).delete();
       await db.active_timers.where('user_id').equals(userId).delete();
     },

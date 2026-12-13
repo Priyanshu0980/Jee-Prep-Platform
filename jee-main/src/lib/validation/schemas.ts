@@ -64,7 +64,7 @@ export const taskSchema = z.object({
 export const backupEnvelopeSchema = z.object({
   schemaVersion: z.literal(2),
   exportedAt: z.string(),
-  app: z.literal('ApexJEE-2028'),
+  app: z.enum(['CanonEvent-2028', 'ApexJEE-2028']),
   data: z.object({
     syllabus_chapters: z.array(z.record(z.unknown())).default([]),
     chapter_progress: z.array(z.record(z.unknown())).default([]),
@@ -77,5 +77,7 @@ export const backupEnvelopeSchema = z.object({
     mistakes: z.array(z.record(z.unknown())).default([]),
     backlog_items: z.array(z.record(z.unknown())).default([]),
     sleep_logs: z.array(z.record(z.unknown())).default([]),
+    revision_schedules: z.array(z.record(z.unknown())).optional().default([]),
+    report_cards: z.array(z.record(z.unknown())).optional().default([]),
   }),
 });

@@ -5,7 +5,9 @@ import {
   BarChart3,
   BookOpen,
   Calendar,
+  CalendarCheck,
   CheckSquare,
+  FileBarChart2,
   FileText,
   Flag,
   Layers,
@@ -31,7 +33,7 @@ interface CommandItem {
 }
 
 export function CommandPalette() {
-  const { commandPaletteOpen, setCommandPaletteOpen } = useAppStore();
+  const { commandPaletteOpen, setCommandPaletteOpen, setMynoOpen } = useAppStore();
   const { user } = useAuth();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
@@ -93,16 +95,27 @@ export function CommandPalette() {
     };
 
     const base: CommandItem[] = [
-      { id: 'nav-dash', label: 'Go to Dashboard', category: 'Navigation', icon: <LayoutDashboard className="h-4 w-4" />, action: nav('/app') },
+      { id: 'nav-dash', label: 'Go to Overview', category: 'Navigation', icon: <LayoutDashboard className="h-4 w-4" />, action: nav('/app') },
+      { id: 'nav-today', label: 'Open Today Execution View', category: 'Navigation', icon: <CalendarCheck className="h-4 w-4" />, action: nav('/app/today') },
       { id: 'nav-focus', label: 'Open Focus Timer', category: 'Navigation', icon: <Timer className="h-4 w-4" />, action: nav('/app/focus') },
       { id: 'nav-syl', label: 'Open Syllabus Tracker', category: 'Navigation', icon: <BookOpen className="h-4 w-4" />, action: nav('/app/syllabus') },
       { id: 'nav-tests', label: 'Open Mock Tests & Analytics', category: 'Navigation', icon: <FileText className="h-4 w-4" />, action: nav('/app/tests') },
       { id: 'nav-prac', label: 'Open Practice Log', category: 'Navigation', icon: <Target className="h-4 w-4" />, action: nav('/app/practice') },
       { id: 'nav-mist', label: 'Open Mistake Notebook', category: 'Navigation', icon: <Flag className="h-4 w-4" />, action: nav('/app/mistakes') },
-      { id: 'nav-back', label: 'Open Backlog Manager', category: 'Navigation', icon: <Layers className="h-4 w-4" />, action: nav('/app/backlog') },
+      { id: 'nav-back', label: 'Open Backlogs Manager', category: 'Navigation', icon: <Layers className="h-4 w-4" />, action: nav('/app/backlogs') },
       { id: 'nav-plan', label: 'Open Study Planner', category: 'Navigation', icon: <Calendar className="h-4 w-4" />, action: nav('/app/planner') },
       { id: 'nav-ana', label: 'Open Analytics & Heatmap', category: 'Navigation', icon: <BarChart3 className="h-4 w-4" />, action: nav('/app/analytics') },
-      { id: 'nav-ai', label: 'Open Gemini AI Mentor', category: 'Navigation', icon: <Sparkles className="h-4 w-4" />, action: nav('/app/ai') },
+      { id: 'nav-rep', label: 'Open Weekly/Monthly/Overall Reports', category: 'Navigation', icon: <FileBarChart2 className="h-4 w-4" />, action: nav('/app/reports') },
+      {
+        id: 'nav-ai',
+        label: 'Open myno AI Contextual Assistant',
+        category: 'Navigation',
+        icon: <Sparkles className="h-4 w-4" />,
+        action: () => {
+          setCommandPaletteOpen(false);
+          setMynoOpen(true);
+        },
+      },
       { id: 'nav-set', label: 'Open Settings', category: 'Navigation', icon: <Settings className="h-4 w-4" />, action: nav('/app/settings') },
       {
         id: 'act-add-test',
@@ -147,7 +160,7 @@ export function CommandPalette() {
     }));
 
     return [...base, ...chapterItems, ...testItems, ...taskItems];
-  }, [chapters, navigate, setCommandPaletteOpen, tasks, tests]);
+  }, [chapters, navigate, setCommandPaletteOpen, setMynoOpen, tasks, tests]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

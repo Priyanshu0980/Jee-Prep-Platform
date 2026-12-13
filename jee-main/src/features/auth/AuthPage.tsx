@@ -1,259 +1,149 @@
 import { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertCircle, ArrowLeft, CheckCircle2, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import { AlertCircle, ArrowLeft, CalendarOff, Loader2, ShieldCheck } from 'lucide-react';
 import { BrandLogo } from '../../components/ui/BrandLogo';
 import { useAuth } from '../../hooks/useAuth';
 import { isGoogleOAuthFlagged } from '../../lib/supabase/client';
 
-type AuthMode = 'login' | 'signup' | 'forgot';
+export function GoogleOfficialMark({ size = 20 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" className="shrink-0">
+      <path
+        fill="#4285F4"
+        d="M23.745 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-8.97Z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+      />
+    </svg>
+  );
+}
 
 export function AuthPage() {
-  const [searchParams] = useSearchParams();
-  const initialMode = searchParams.get('mode') === 'signup' ? 'signup' : 'login';
-
-  const [mode, setMode] = useState<AuthMode>(initialMode);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [displayName, setDisplayName] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const { supabaseReady, signInWithGoogle } = useAuth();
 
-  const { supabaseReady, signInWithEmail, signUpWithEmail, signInWithGoogle, sendPasswordReset } = useAuth();
-  const navigate = useNavigate();
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleGoogleSignIn = async () => {
     setError(null);
-    setNotice(null);
-    setBusy(true);
 
-    try {
-      if (mode === 'login') {
-        await signInWithEmail(email, password);
-        navigate('/app');
-      } else if (mode === 'signup') {
-        if (password.length < 8) {
-          throw new Error('Password must be at least 8 characters.');
-        }
-        const res = await signUpWithEmail(email, password, displayName);
-        if (res.needsEmailConfirmation) {
-          setNotice('Confirmation email sent! Check your inbox (and spam) before signing in.');
-          setMode('login');
-        } else {
-          navigate('/onboarding');
-        }
-      } else {
-        await sendPasswordReset(email);
-        setNotice('If an account exists for that email, a password reset link has been sent.');
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Authentication failed.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleGoogle = async () => {
-    setError(null);
-    setNotice(null);
-    if (!isGoogleOAuthFlagged) {
+    if (!supabaseReady) {
       setError(
-        'Google OAuth is not marked as enabled yet (VITE_GOOGLE_OAUTH_ENABLED=false). Configure Google Client ID & Secret in Supabase Dashboard -> Authentication -> Providers -> Google, then enable VITE_GOOGLE_OAUTH_ENABLED=true.',
+        'Backend not connected yet: add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY for your new Supabase project before signing in.',
       );
       return;
     }
+
+    if (!isGoogleOAuthFlagged) {
+      setError(
+        'Google OAuth provider setup is marked incomplete (VITE_GOOGLE_OAUTH_ENABLED=false). Configure Google Client ID & Secret in Supabase Dashboard -> Authentication -> Providers -> Google, then set VITE_GOOGLE_OAUTH_ENABLED=true.',
+      );
+      return;
+    }
+
     setBusy(true);
     try {
       await signInWithGoogle();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Google sign-in failed.');
+      setError(err instanceof Error ? err.message : 'Unable to start Google sign-in.');
       setBusy(false);
     }
   };
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-[var(--bg-base)] px-4 py-10">
-      <div className="mb-6 w-full max-w-md">
+    <main className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[var(--bg-primary)] px-4 py-10">
+      {/* Subtle orbital ambient lighting */}
+      <div
+        className="pointer-events-none absolute -top-32 left-1/2 h-[420px] w-[720px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(52,120,246,0.16),transparent_68%)]"
+        aria-hidden="true"
+      />
+
+      <div className="relative z-10 mb-6 w-full max-w-md">
         <Link
           to="/"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
         >
           <ArrowLeft className="h-4 w-4" />
-          Back to homepage
+          Back to CanonEvent
         </Link>
       </div>
 
-      <div className="w-full max-w-md rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 shadow-2xl sm:p-8">
-        <BrandLogo size={32} />
+      <motion.section
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.28 }}
+        className="ce-surface-card relative z-10 w-full max-w-md rounded-3xl p-7 sm:p-9"
+      >
+        <BrandLogo size={36} animated />
 
-        <h1 className="mt-5 font-display text-2xl font-bold text-[var(--text-primary)]">
-          {mode === 'login' ? 'Sign in to your workspace' : mode === 'signup' ? 'Create your JEE 2028 account' : 'Reset your password'}
+        <h1 className="mt-6 font-display text-2xl font-bold tracking-tight text-[var(--text-primary)]">
+          Sign in to CanonEvent
         </h1>
-        <p className="mt-1 text-sm text-[var(--text-secondary)]">
-          {mode === 'login'
-            ? 'Your syllabus, mock analytics, and AI mentor await.'
-            : mode === 'signup'
-              ? 'Each student gets an isolated cloud + offline workspace.'
-              : 'Enter your email and we will send a recovery link.'}
+        <p className="mt-1.5 text-sm leading-relaxed text-[var(--text-secondary)]">
+          Make every effort count. Continue with your Google account to access your private JEE Main & Advanced 2028
+          preparation workspace.
         </p>
 
-        {!supabaseReady && (
-          <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-300">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>
-              Supabase environment variables (<code>VITE_SUPABASE_URL</code>, <code>VITE_SUPABASE_ANON_KEY</code>) are
-              not configured yet. Add them to <code>.env.local</code> or Vercel Environment Variables.
-            </span>
+        {(!supabaseReady || !isGoogleOAuthFlagged) && (
+          <div className="mt-5 rounded-xl border border-amber-400/25 bg-amber-400/10 p-3.5 text-xs leading-relaxed text-amber-200">
+            <p className="font-semibold text-amber-100">External backend & OAuth setup pending</p>
+            <p className="mt-1">
+              Connect your new Supabase project in <code className="font-mono-num">.env</code> and enable Google OAuth
+              using <code className="font-mono-num">SUPABASE_SETUP.md</code> and{' '}
+              <code className="font-mono-num">GOOGLE_OAUTH_SETUP.md</code> before live login.
+            </p>
           </div>
         )}
 
         {error && (
-          <div role="alert" className="mt-4 flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <div
+            role="alert"
+            className="mt-4 flex items-start gap-2.5 rounded-xl border border-rose-500/35 bg-rose-500/10 p-3.5 text-xs leading-relaxed text-rose-200"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
             <span>{error}</span>
           </div>
         )}
 
-        {notice && (
-          <div role="status" className="mt-4 flex items-start gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-300">
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{notice}</span>
-          </div>
-        )}
-
-        {mode !== 'forgot' && (
-          <>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void handleGoogle()}
-              className="mt-5 flex w-full items-center justify-center gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-4 py-2.5 text-sm font-semibold text-[var(--text-primary)] transition hover:border-[var(--border-strong)] disabled:opacity-60"
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-                <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.3-1.5 3.8-5.5 3.8-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.9 1.5l2.7-2.6C16.9 3.2 14.7 2.2 12 2.2 6.6 2.2 2.2 6.6 2.2 12s4.4 9.8 9.8 9.8c5.7 0 9.4-4 9.4-9.6 0-.6-.1-1.1-.2-1.6H12z" />
-              </svg>
-              Continue with Google
-              {!isGoogleOAuthFlagged && (
-                <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-300">Setup needed</span>
-              )}
-            </button>
-
-            <div className="my-5 flex items-center gap-3 text-xs text-[var(--text-muted)]">
-              <span className="h-px flex-1 bg-[var(--border-subtle)]" />
-              <span>or with email</span>
-              <span className="h-px flex-1 bg-[var(--border-subtle)]" />
-            </div>
-          </>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {mode === 'signup' && (
-            <div>
-              <label htmlFor="auth-name" className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
-                Display name
-              </label>
-              <input
-                id="auth-name"
-                type="text"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="e.g. Aarav"
-                maxLength={60}
-                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-base)] px-3.5 py-2.5 text-sm text-[var(--text-primary)]"
-              />
-            </div>
-          )}
-
-          <div>
-            <label htmlFor="auth-email" className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
-              Email address
-            </label>
-            <input
-              id="auth-email"
-              type="email"
-              required
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
-              className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-base)] px-3.5 py-2.5 text-sm text-[var(--text-primary)]"
-            />
-          </div>
-
-          {mode !== 'forgot' && (
-            <div>
-              <div className="mb-1.5 flex items-center justify-between">
-                <label htmlFor="auth-pass" className="text-xs font-medium text-[var(--text-secondary)]">
-                  Password
-                </label>
-                {mode === 'login' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode('forgot');
-                      setError(null);
-                      setNotice(null);
-                    }}
-                    className="text-xs text-[var(--accent-fg)] hover:underline"
-                  >
-                    Forgot password?
-                  </button>
-                )}
-              </div>
-              <div className="relative">
-                <input
-                  id="auth-pass"
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  minLength={8}
-                  autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Minimum 8 characters"
-                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-base)] px-3.5 py-2.5 pr-10 text-sm text-[var(--text-primary)]"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((s) => !s)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-2.5 top-2.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-            </div>
-          )}
-
+        <div className="mt-6">
           <button
-            type="submit"
-            disabled={busy || !supabaseReady}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-50"
+            type="button"
+            onClick={handleGoogleSignIn}
+            disabled={busy}
+            aria-busy={busy}
+            className="flex w-full items-center justify-center gap-3 rounded-xl border border-slate-200/80 bg-white px-4 py-3 text-sm font-semibold text-slate-900 shadow-sm transition-all hover:bg-slate-50 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-65"
           >
-            {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-            {mode === 'login' ? 'Sign in' : mode === 'signup' ? 'Create account' : 'Send reset link'}
+            {busy ? <Loader2 className="h-5 w-5 animate-spin text-slate-700" /> : <GoogleOfficialMark size={20} />}
+            <span>{busy ? 'Redirecting to Google...' : 'Continue with Google'}</span>
           </button>
-        </form>
-
-        <div className="mt-5 text-center text-xs text-[var(--text-secondary)]">
-          {mode === 'login' ? (
-            <>
-              New here?{' '}
-              <button type="button" onClick={() => setMode('signup')} className="font-semibold text-[var(--accent-fg)] hover:underline">
-                Create an account
-              </button>
-            </>
-          ) : (
-            <>
-              Already have an account?{' '}
-              <button type="button" onClick={() => setMode('login')} className="font-semibold text-[var(--accent-fg)] hover:underline">
-                Back to sign in
-              </button>
-            </>
-          )}
         </div>
-      </div>
+
+        <div className="mt-6 space-y-2.5 border-t border-[var(--border-subtle)] pt-5 text-xs text-[var(--text-secondary)]">
+          <div className="flex items-start gap-2.5">
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-cyan)]" />
+            <span>
+              Strictly per-user isolated database with PostgreSQL Row Level Security and local IndexedDB offline sync.
+            </span>
+          </div>
+          <div className="flex items-start gap-2.5">
+            <CalendarOff className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-fg)]" />
+            <span>
+              Google sign-in only requests basic identity scopes. Google Calendar remains disconnected unless you
+              explicitly link it later in Settings.
+            </span>
+          </div>
+        </div>
+      </motion.section>
     </main>
   );
 }

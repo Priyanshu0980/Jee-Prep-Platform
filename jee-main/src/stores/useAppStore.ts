@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { AccentTheme, DensityMode, StudyType, ThemeMode } from '../types/domain';
+import type { AccentTheme, AiMode, DensityMode, MynoPageContext, StudyType, ThemeMode } from '../types/domain';
 import type { SyncStatusKind } from '../lib/offline/syncEngine';
 
 export interface InAppNotification {
@@ -31,6 +31,10 @@ interface AppState {
   density: DensityMode;
   sidebarCollapsed: boolean;
   commandPaletteOpen: boolean;
+  mynoOpen: boolean;
+  mynoMode: AiMode;
+  mynoContext: MynoPageContext;
+  pendingMynoPrompt: string | null;
   syncStatus: SyncStatusKind;
   pendingOutboxCount: number;
   conflictCount: number;
@@ -44,6 +48,11 @@ interface AppState {
   setDensity: (density: DensityMode) => void;
   toggleSidebar: () => void;
   setCommandPaletteOpen: (open: boolean) => void;
+  setMynoOpen: (open: boolean) => void;
+  setMynoMode: (mode: AiMode) => void;
+  setMynoContext: (ctx: Partial<MynoPageContext>) => void;
+  openMynoWithPrompt: (mode: AiMode, prompt?: string) => void;
+  clearPendingMynoPrompt: () => void;
   setSyncMeta: (meta: {
     status?: SyncStatusKind;
     pendingOutboxCount?: number;
@@ -73,7 +82,7 @@ const DEFAULT_TIMER: TimerState = {
 
 function readInitialTheme(): ThemeMode {
   try {
-    const v = localStorage.getItem('apexjee_theme');
+    const v = localStorage.getItem('canonevent_theme') || localStorage.getItem('apexjee_theme');
     if (v === 'light' || v === 'dark' || v === 'amoled') return v;
   } catch {
     // ignore
@@ -87,6 +96,10 @@ export const useAppStore = create<AppState>((set) => ({
   density: 'comfortable',
   sidebarCollapsed: false,
   commandPaletteOpen: false,
+  mynoOpen: false,
+  mynoMode: 'mentor',
+  mynoContext: { route: '/app', pageLabel: 'Overview' },
+  pendingMynoPrompt: null,
   syncStatus: typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'synced',
   pendingOutboxCount: 0,
   conflictCount: 0,
@@ -97,7 +110,7 @@ export const useAppStore = create<AppState>((set) => ({
 
   setTheme: (theme) => {
     try {
-      localStorage.setItem('apexjee_theme', theme);
+      localStorage.setItem('canonevent_theme', theme);
       document.documentElement.dataset.theme = theme;
     } catch {
       // ignore
@@ -117,6 +130,16 @@ export const useAppStore = create<AppState>((set) => ({
   setDensity: (density) => set({ density }),
   toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
   setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
+  setMynoOpen: (open) => set({ mynoOpen: open }),
+  setMynoMode: (mode) => set({ mynoMode: mode }),
+  setMynoContext: (ctx) => set((s) => ({ mynoContext: { ...s.mynoContext, ...ctx } })),
+  openMynoWithPrompt: (mode, prompt) =>
+    set({
+      mynoOpen: true,
+      mynoMode: mode,
+      pendingMynoPrompt: prompt ?? null,
+    }),
+  clearPendingMynoPrompt: () => set({ pendingMynoPrompt: null }),
   setSyncMeta: (meta) =>
     set((s) => ({
       syncStatus: meta.status ?? s.syncStatus,

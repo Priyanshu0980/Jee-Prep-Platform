@@ -1,32 +1,35 @@
-import { useState, type ReactNode } from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { useEffect, useState, type ReactNode } from 'react';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   BarChart3,
   Bell,
   BookOpen,
   Calendar,
+  CalendarCheck,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   CloudOff,
+  FileBarChart2,
   FileText,
   Flag,
   Layers,
   LayoutDashboard,
   LogOut,
+  Menu,
   Moon,
   RefreshCw,
   Search,
   Settings,
-  Sparkles,
   Sun,
   Target,
-  Timer,
+  X,
 } from 'lucide-react';
 import { BrandLogo } from '../ui/BrandLogo';
 import { FocusPlayerBar } from './FocusPlayerBar';
 import { CommandPalette } from './CommandPalette';
+import { MynoAiWidget } from '../../features/ai/MynoAiWidget';
 import { useAppStore } from '../../stores/useAppStore';
 import { useAuth } from '../../hooks/useAuth';
 import { useSyncManager } from '../../hooks/useSyncManager';
@@ -35,48 +38,50 @@ const NAV_GROUPS = [
   {
     label: 'Workspace',
     items: [
-      { to: '/app', label: 'Dashboard', icon: LayoutDashboard, end: true },
-      { to: '/app/focus', label: 'Focus Timer', icon: Timer },
-      { to: '/app/planner', label: 'Study Planner', icon: Calendar },
+      { to: '/app', label: 'Overview', icon: LayoutDashboard, end: true },
+      { to: '/app/today', label: 'Today', icon: CalendarCheck },
+      { to: '/app/planner', label: 'Planner', icon: Calendar },
     ],
   },
   {
     label: 'Preparation',
     items: [
       { to: '/app/syllabus', label: 'Syllabus', icon: BookOpen },
-      { to: '/app/tests', label: 'Mock Tests', icon: FileText },
-      { to: '/app/practice', label: 'Practice Log', icon: Target },
+      { to: '/app/tests', label: 'Tests', icon: FileText },
+      { to: '/app/practice', label: 'Practice', icon: Target },
+      { to: '/app/backlogs', label: 'Backlogs', icon: Layers },
       { to: '/app/mistakes', label: 'Mistakes', icon: Flag },
-      { to: '/app/backlog', label: 'Backlog', icon: Layers },
     ],
   },
   {
     label: 'Intelligence',
     items: [
       { to: '/app/analytics', label: 'Analytics', icon: BarChart3 },
-      { to: '/app/ai', label: 'AI Mentor', icon: Sparkles },
+      { to: '/app/reports', label: 'Reports', icon: FileBarChart2 },
       { to: '/app/settings', label: 'Settings', icon: Settings },
     ],
   },
 ];
 
 const MOBILE_TABS = [
-  { to: '/app', label: 'Home', icon: LayoutDashboard, end: true },
+  { to: '/app', label: 'Overview', icon: LayoutDashboard, end: true },
+  { to: '/app/today', label: 'Today', icon: CalendarCheck },
   { to: '/app/syllabus', label: 'Syllabus', icon: BookOpen },
   { to: '/app/tests', label: 'Tests', icon: FileText },
-  { to: '/app/planner', label: 'Planner', icon: Calendar },
-  { to: '/app/ai', label: 'AI', icon: Sparkles },
+  { to: '/app/reports', label: 'Reports', icon: FileBarChart2 },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { user, profile, signOut } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const {
     theme,
     setTheme,
     sidebarCollapsed,
     toggleSidebar,
     setCommandPaletteOpen,
+    setMynoContext,
     syncStatus,
     pendingOutboxCount,
     conflictCount,
@@ -85,7 +90,27 @@ export function AppShell({ children }: { children: ReactNode }) {
   } = useAppStore();
   const { runSync } = useSyncManager(user?.id);
 
+  useEffect(() => {
+    const labelMap: Record<string, string> = {
+      '/app': 'Overview',
+      '/app/today': 'Today',
+      '/app/syllabus': 'Syllabus',
+      '/app/tests': 'Tests',
+      '/app/practice': 'Practice',
+      '/app/planner': 'Planner',
+      '/app/backlogs': 'Backlogs',
+      '/app/mistakes': 'Mistakes',
+      '/app/analytics': 'Analytics',
+      '/app/reports': 'Reports',
+      '/app/settings': 'Settings',
+      '/app/focus': 'Focus Mode',
+    };
+    const pageLabel = labelMap[location.pathname] || 'Workspace';
+    setMynoContext({ route: location.pathname, pageLabel });
+  }, [location.pathname, setMynoContext]);
+
   const [notifOpen, setNotifOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [logoutConfirmPending, setLogoutConfirmPending] = useState<number | null>(null);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
@@ -103,7 +128,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const renderSyncPill = () => {
     if (syncStatus === 'offline') {
       return (
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/15 px-2.5 py-1 text-xs font-medium text-amber-400">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/15 px-2.5 py-1 text-xs font-medium text-amber-300">
           <CloudOff className="h-3.5 w-3.5" />
           Offline{pendingOutboxCount > 0 ? ` · ${pendingOutboxCount} queued` : ''}
         </span>
@@ -111,9 +136,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
     if (syncStatus === 'syncing') {
       return (
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-500/30 bg-blue-500/15 px-2.5 py-1 text-xs font-medium text-blue-400">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-500/30 bg-blue-500/15 px-2.5 py-1 text-xs font-medium text-blue-300">
           <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-          Synchronizing
+          Syncing
         </span>
       );
     }
@@ -134,7 +159,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <button
           type="button"
           onClick={() => void runSync(false)}
-          className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/30 bg-rose-500/15 px-2.5 py-1 text-xs font-medium text-rose-400"
+          className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/30 bg-rose-500/15 px-2.5 py-1 text-xs font-medium text-rose-300"
         >
           <AlertTriangle className="h-3.5 w-3.5" />
           Sync failed · Retry
@@ -155,17 +180,17 @@ export function AppShell({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="min-h-screen bg-[var(--bg-base)] text-[var(--text-primary)]">
+    <div className="min-h-screen bg-[var(--bg-primary)] text-[var(--text-primary)]">
       {/* Desktop Spotify-inspired Sidebar */}
       <aside
         aria-label="Main navigation"
-        className={`fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-elevated)] transition-[width] duration-200 md:flex ${
+        className={`fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] transition-[width] duration-200 md:flex ${
           sidebarCollapsed ? 'w-[76px]' : 'w-60'
         }`}
       >
         <div className="flex h-16 items-center justify-between border-b border-[var(--border-subtle)] px-4">
           <button type="button" onClick={() => navigate('/app')} className="flex items-center">
-            <BrandLogo size={32} showWordmark={!sidebarCollapsed} />
+            <BrandLogo size={32} showWordmark={!sidebarCollapsed} compact />
           </button>
           <button
             type="button"
@@ -177,7 +202,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+        <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
           {NAV_GROUPS.map((group) => (
             <div key={group.label}>
               {!sidebarCollapsed && (
@@ -197,7 +222,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       className={({ isActive }) =>
                         `flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition ${
                           isActive
-                            ? 'bg-[var(--accent-soft)] text-[var(--accent)] shadow-[inset_3px_0_0_var(--accent)]'
+                            ? 'bg-[var(--accent-soft)] text-[var(--accent-cyan)] shadow-[inset_3px_0_0_var(--accent-electric)]'
                             : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
                         }`
                       }
@@ -240,9 +265,17 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Main Content Frame */}
       <div className={`transition-[padding] duration-200 ${sidebarCollapsed ? 'md:pl-[76px]' : 'md:pl-60'}`}>
         {/* Top Utility Bar */}
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-base)]/90 px-4 backdrop-blur-md md:px-6">
-          <div className="flex items-center gap-3 md:hidden">
-            <BrandLogo size={28} compact />
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-primary)]/90 px-4 backdrop-blur-md md:px-6">
+          <div className="flex items-center gap-2 md:hidden">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-label={mobileMenuOpen ? 'Close workspace menu' : 'Open workspace menu'}
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]"
+            >
+              {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            </button>
+            <BrandLogo size={26} compact />
           </div>
 
           <button
@@ -252,7 +285,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           >
             <span className="flex items-center gap-2">
               <Search className="h-3.5 w-3.5" />
-              <span>Search chapters, tests, tasks...</span>
+              <span>Search chapters, tests, tasks, reports...</span>
             </span>
             <kbd className="rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono-num text-[10px]">
               Ctrl K
@@ -293,26 +326,26 @@ export function AppShell({ children }: { children: ReactNode }) {
               >
                 <Bell className="h-4 w-4" />
                 {unreadCount > 0 && (
-                  <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[var(--accent)]" />
+                  <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[var(--accent-electric)]" />
                 )}
               </button>
               {notifOpen && (
                 <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-card)] p-3 shadow-2xl">
                   <div className="mb-2 flex items-center justify-between">
                     <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                      Activity & Reminders
+                      Activity &amp; Reminders
                     </span>
                     <button
                       type="button"
                       onClick={() => setNotifOpen(false)}
-                      className="text-xs text-[var(--accent)]"
+                      className="text-xs text-[var(--accent-fg)]"
                     >
                       Close
                     </button>
                   </div>
                   {notifications.length === 0 ? (
                     <p className="py-4 text-center text-xs text-[var(--text-muted)]">
-                      No alerts right now. Stay focused.
+                      No alerts right now. Stay consistent.
                     </p>
                   ) : (
                     <div className="max-h-64 space-y-2 overflow-y-auto">
@@ -333,17 +366,57 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        {/* Page Container (padded above persistent Focus Bar + Mobile Bottom Nav) */}
-        <main className="mx-auto max-w-7xl px-4 pb-36 pt-5 md:px-6 md:pb-24">{children}</main>
+        {/* Mobile Full Navigation Drawer */}
+        {mobileMenuOpen && (
+          <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-sidebar)] px-4 py-4 md:hidden">
+            <div className="grid grid-cols-2 gap-2">
+              {NAV_GROUPS.flatMap((g) => g.items).map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.end}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={({ isActive }) =>
+                      `flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium ${
+                        isActive
+                          ? 'bg-[var(--accent-soft)] text-[var(--accent-cyan)]'
+                          : 'bg-[var(--bg-card)] text-[var(--text-secondary)]'
+                      }`
+                    }
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span>{item.label}</span>
+                  </NavLink>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleLogout(false)}
+              className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 py-2 text-xs font-semibold text-rose-300"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Sign out
+            </button>
+          </div>
+        )}
+
+        {/* Page Container */}
+        <main className="mx-auto max-w-7xl px-4 pb-36 pt-5 md:px-6 md:pb-28">{children}</main>
       </div>
 
       {/* Persistent Spotify-like Bottom Focus Bar */}
       <FocusPlayerBar />
 
+      {/* Floating Contextual myno AI Widget */}
+      <MynoAiWidget />
+
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed bottom-0 left-0 right-0 z-30 flex h-16 items-center justify-around border-t border-[var(--border-subtle)] bg-[var(--bg-elevated)]/95 backdrop-blur-md md:hidden"
+        className="fixed bottom-0 left-0 right-0 z-30 flex h-16 items-center justify-around border-t border-[var(--border-subtle)] bg-[var(--bg-sidebar)]/95 backdrop-blur-md md:hidden"
       >
         {MOBILE_TABS.map((t) => {
           const Icon = t.icon;
@@ -354,7 +427,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               end={t.end}
               className={({ isActive }) =>
                 `flex flex-col items-center gap-0.5 px-2 py-1 text-[11px] font-medium ${
-                  isActive ? 'text-[var(--accent)]' : 'text-[var(--text-secondary)]'
+                  isActive ? 'text-[var(--accent-cyan)]' : 'text-[var(--text-secondary)]'
                 }`
               }
             >
@@ -376,7 +449,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           aria-modal="true"
         >
           <div className="w-full max-w-md rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-card)] p-6 shadow-2xl">
-            <h3 className="text-lg font-bold text-[var(--text-primary)]">Unsynced offline changes</h3>
+            <h3 className="font-display text-lg font-bold text-[var(--text-primary)]">Unsynced offline changes</h3>
             <p className="mt-2 text-sm text-[var(--text-secondary)]">
               You have <strong className="text-[var(--warn)]">{logoutConfirmPending}</strong> change(s) queued offline
               that have not synced to the cloud yet. Signing out now will clear local user data on this device.
@@ -387,14 +460,14 @@ export function AppShell({ children }: { children: ReactNode }) {
                 onClick={() => setLogoutConfirmPending(null)}
                 className="rounded-xl border border-[var(--border-subtle)] px-4 py-2 text-sm font-medium"
               >
-                Cancel & stay signed in
+                Cancel &amp; stay signed in
               </button>
               <button
                 type="button"
                 onClick={() => void handleLogout(true)}
                 className="rounded-xl bg-[var(--bad)] px-4 py-2 text-sm font-semibold text-white"
               >
-                Discard & sign out
+                Discard &amp; sign out
               </button>
             </div>
           </div>

@@ -3,10 +3,31 @@ import { corsHeaders, jsonResponse } from '../_shared/cors.ts';
 import { authenticateRequest } from '../_shared/auth.ts';
 import { decryptSecret } from '../_shared/crypto.ts';
 
-type AiMode = 'mentor' | 'test_analyst' | 'planner' | 'doubt';
+type AiMode =
+  | 'mentor'
+  | 'test_analyst'
+  | 'planner'
+  | 'doubt'
+  | 'weekly_report'
+  | 'monthly_report'
+  | 'overall_report';
 
-const VALID_MODES = new Set<AiMode>(['mentor', 'test_analyst', 'planner', 'doubt']);
-const FALLBACK_MODELS = ['gemini-2.5-flash', 'gemini-3.5-flash-lite', 'gemini-4-hydrogen'];
+const VALID_MODES = new Set<AiMode>([
+  'mentor',
+  'test_analyst',
+  'planner',
+  'doubt',
+  'weekly_report',
+  'monthly_report',
+  'overall_report',
+]);
+const FALLBACK_MODELS = [
+  'gemini-4-hydrogen',
+  'gemini-3.8-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-4-neon',
+  'gemini-4-carbon',
+];
 const RATE_LIMIT_PER_HOUR = 45;
 
 function sleep(ms: number): Promise<void> {
@@ -20,19 +41,25 @@ function sanitizeMessage(msg: string, secretKey: string): string {
 function buildSystemInstruction(mode: AiMode, contextSummary: string, allowedSections: string[]): string {
   const modePrompt: Record<AiMode, string> = {
     mentor:
-      'You are ApexJEE Mentor, an analytical JEE Main 2028 & JEE Advanced 2028 coach. Diagnose preparation bottlenecks from verified data, suggest concrete chapters, target question counts, and revision intervals.',
+      'You are myno AI, the CanonEvent JEE Main 2028 & JEE Advanced 2028 Mentor. Diagnose preparation bottlenecks from verified data, suggest concrete chapters, target question counts, and spaced-revision intervals.',
     test_analyst:
-      'You are ApexJEE Test Analyst. Analyze the student’s mock test scores, accuracy, attempt rate, and subject breakdown. Never compare Main and Advanced raw scores directly without noting marking scheme differences. Never fabricate ranks or percentiles.',
+      'You are myno AI (Test Analyst mode in CanonEvent). Analyze mock test scores, accuracy, attempt rate, and subject breakdown. Never compare Main and Advanced raw scores directly without noting marking scheme differences. Never fabricate ranks or percentiles.',
     planner:
-      'You are ApexJEE Study Planner. Propose structured daily or weekly study blocks with realistic time estimates. Always present proposed tasks as suggestions for the student to review and approve—never claim you already modified their schedule.',
+      'You are myno AI (Study Planner mode in CanonEvent). Propose structured daily or weekly study blocks with realistic durations. Always present proposed tasks as suggestions for the student to review and approve—never claim you already modified their schedule.',
     doubt:
-      'You are ApexJEE Doubt Assistant for Physics, Chemistry, and Mathematics (JEE Main & Advanced). Give clear step-by-step conceptual explanations, key formulas, and common pitfalls.',
+      'You are myno AI (Doubt Assistant mode in CanonEvent) for Physics, Chemistry, and Mathematics (JEE Main & Advanced). Give clear step-by-step conceptual explanations, key formulas, and common pitfalls.',
+    weekly_report:
+      'You are myno AI generating a structured Weekly Report Card commentary for CanonEvent. Interpret the deterministically calculated weekly study, practice, test, syllabus, backlog, and mistake metrics. Return concise JSON with keys: bestAchievement, strongestSubject, weakestSubject, weakestChapters (string[]), mostImportantIssue, consistencyAssessment, recommendations (string[3]), nextWeekPriorities (string[3]).',
+    monthly_report:
+      'You are myno AI generating a structured Monthly Report Card commentary for CanonEvent. Interpret the deterministic monthly preparation summary and month-over-month deltas. Return concise JSON with keys: bestAchievement, strongestSubject, weakestSubject, weakestChapters (string[]), mostImportantIssue, consistencyAssessment, recommendations (string[3]), nextPeriodStrategy (string[3]).',
+    overall_report:
+      'You are myno AI generating an Overall Long-Term Preparation Assessment for CanonEvent. Never invent rank predictions or guarantee exam scores. Interpret only verified long-term trends. Return concise JSON with keys: bestAchievement, strongestSubject, weakestSubject, weakestChapters (string[]), mostImportantIssue, consistencyAssessment, recommendations (string[3]), strategicOutlook (string[3]).',
   };
 
   return [
     modePrompt[mode],
     'STRICT GROUNDING RULES:',
-    '1. Distinguish clearly between: (a) Recorded Facts, (b) Calculated Metrics, and (c) Your Recommendations.',
+    '1. Distinguish clearly between: (a) Measured Recorded Data, (b) Calculated Metrics, and (c) AI Interpretations / Recommendations.',
     '2. Use ONLY the verified tracker context provided below for any claims about the student’s scores, study hours, syllabus, mistakes, or backlogs. If a field is missing, state that it has not been logged yet.',
     '3. Keep responses concise, structured, and actionable.',
     `Authorized context sections: ${allowedSections.length ? allowedSections.join(', ') : 'none'}.`,
@@ -125,11 +152,12 @@ serve(async (req: Request) => {
     }
 
     const apiKey = await decryptSecret(cred.encrypted_api_key, cred.iv);
-    const preferredModel = cred.selected_model || 'gemini-2.5-flash';
+    const preferredModel = cred.selected_model || 'gemini-4-hydrogen';
     const candidateModels = [preferredModel, ...FALLBACK_MODELS.filter((m) => m !== preferredModel)];
+    const isReportMode = mode === 'weekly_report' || mode === 'monthly_report' || mode === 'overall_report';
 
     const contents = messages.map((m: { role?: string; text?: string }, idx: number) => {
-      const parts: Array<Record<string, unknown>> = [{ text: String(m.text ?? '').slice(0, 4000) }];
+      const parts: Array<Record<string, unknown>> = [{ text: String(m.text ?? '').slice(0, 6000) }];
       if (idx === messages.length - 1 && m.role === 'user' && imageBase64 && mode === 'doubt') {
         parts.push({
           inlineData: {
@@ -150,8 +178,9 @@ serve(async (req: Request) => {
       },
       contents,
       generationConfig: {
-        temperature: mode === 'doubt' ? 0.3 : 0.5,
+        temperature: mode === 'doubt' || isReportMode ? 0.3 : 0.5,
         maxOutputTokens: 2048,
+        ...(isReportMode && !wantStream ? { responseMimeType: 'application/json' } : {}),
       },
     };
 

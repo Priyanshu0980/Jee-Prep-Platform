@@ -4,8 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { LandingPage } from './LandingPage';
 
-describe('Public LandingPage', () => {
-  it('renders without authentication, contains zero Boards/II PUC wording, and switches interactive preview tabs', async () => {
+describe('CanonEvent Public LandingPage', () => {
+  it('renders without authentication, contains zero Boards/II PUC wording, and shows the static preview + 11 FAQs', async () => {
     const user = userEvent.setup();
     render(
       <MemoryRouter>
@@ -13,16 +13,16 @@ describe('Public LandingPage', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/Your JEE preparation/i);
-    expect(screen.getByText(/Sample Demo Data/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/Your JEE preparation\. One clear direction\./i);
+    expect(screen.getByText(/Illustrative product preview/i)).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: /Continue with Google/i }).length).toBeGreaterThanOrEqual(1);
 
-    // Ensure no Boards or II PUC terminology leaked into the rebuilt product
-    expect(document.body.textContent).not.toMatch(/II PUC|KSEAB|Board exam/i);
+    // Ensure zero Boards or II PUC terminology anywhere
+    expect(document.body.textContent).not.toMatch(/II PUC|KSEAB|Board exam|ApexJEE/i);
 
-    await user.click(screen.getByRole('button', { name: /Syllabus/i }));
-    expect(screen.getByText('Rotational Motion')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: /^AI Mentor$/i }));
-    expect(screen.getByText(/Gemini BYOK · Test Analyst Mode/i)).toBeInTheDocument();
+    // Check FAQ accordion toggle works
+    const geminiFaq = screen.getByRole('button', { name: /Do I need my own Gemini key\?/i });
+    await user.click(geminiFaq);
+    expect(screen.getByText(/encrypted server-side with AES-GCM/i)).toBeInTheDocument();
   });
 });

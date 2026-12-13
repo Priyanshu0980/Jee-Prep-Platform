@@ -335,7 +335,133 @@ export interface SleepLog {
   deleted_at: string | null;
 }
 
-export type AiMode = 'mentor' | 'test_analyst' | 'planner' | 'doubt';
+export type AiMode =
+  | 'mentor'
+  | 'test_analyst'
+  | 'planner'
+  | 'doubt'
+  | 'weekly_report'
+  | 'monthly_report'
+  | 'overall_report';
+
+export type ReportPeriodType = 'weekly' | 'monthly' | 'overall';
+
+export interface ReportCardMeasuredSummary {
+  totalStudySeconds: number;
+  studySecondsBySubject: Record<Subject, number>;
+  dailyStudySeries: Array<{ date: string; hours: number }>;
+  activeDays: number;
+  totalDaysInRange: number;
+  questionsAttempted: number;
+  questionsCorrect: number;
+  questionsIncorrect: number;
+  chaptersPracticed: string[];
+  testsTakenCount: number;
+  mainTestsCount: number;
+  advTestsCount: number;
+  chaptersUpdatedCount: number;
+  revisionsCompletedCount: number;
+  backlogsCompletedCount: number;
+  backlogsRemainingCount: number;
+  mistakesReviewedCount: number;
+  mistakesReattemptedOkCount: number;
+  mistakesReattemptedFailCount: number;
+}
+
+export interface ReportCardCalculatedMetrics {
+  dailyAverageHours: number;
+  goalCompletionPct: number;
+  practiceAccuracyPct: number | null;
+  mainAvgScorePct: number | null;
+  advAvgScorePct: number | null;
+  overallSyllabusMasteryPct: number;
+  subjectMastery: Record<Subject, number>;
+  weakestChapters: Array<{ subject: Subject; name: string; mastery: number }>;
+  mostImprovedAreas: string[];
+  previousPeriodStudyHoursDelta: number | null;
+  previousPeriodAccuracyDelta: number | null;
+  previousPeriodMainScoreDelta: number | null;
+  missingDataNotices: string[];
+}
+
+export interface ReportCardAiAnalysis {
+  bestAchievement: string;
+  strongestSubject: string;
+  weakestSubject: string;
+  weakestChapters: string[];
+  mostImportantIssue: string;
+  consistencyAssessment: string;
+  recommendations: string[];
+  nextPeriodPriorities: string[];
+}
+
+export interface ReportCard {
+  id: string;
+  user_id: string;
+  period_type: ReportPeriodType;
+  period_start: string;
+  period_end: string;
+  timezone: string;
+  title: string;
+  status_grade: string;
+  measured_summary: ReportCardMeasuredSummary;
+  calculated_metrics: ReportCardCalculatedMetrics;
+  ai_analysis: ReportCardAiAnalysis | null;
+  ai_generated: boolean;
+  model_used: string | null;
+  version: number;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+export interface RevisionSchedule {
+  id: string;
+  user_id: string;
+  entity_type: 'chapter' | 'mistake' | 'topic';
+  entity_id: string;
+  subject: Subject;
+  title: string;
+  due_date: string;
+  interval_days: number;
+  repetition_count: number;
+  status: 'due' | 'completed' | 'skipped' | 'rescheduled';
+  notes: string;
+  version: number;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+export interface AiConversation {
+  id: string;
+  user_id: string;
+  title: string;
+  active_mode: AiMode;
+  page_context: string;
+  version: number;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+export interface AiMessage {
+  id: string;
+  user_id: string;
+  conversation_id: string;
+  role: 'user' | 'model';
+  mode: AiMode;
+  content: string;
+  model: string | null;
+  context_snapshot?: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface MynoPageContext {
+  route: string;
+  pageLabel: string;
+  selectedSubject?: string;
+  selectedChapter?: string;
+  selectedTestName?: string;
+  detailHint?: string;
+}
 
 export interface AiAllowedContext {
   study: boolean;
@@ -399,7 +525,9 @@ export type SyncEntityTable =
   | 'practice_logs'
   | 'mistakes'
   | 'backlog_items'
-  | 'sleep_logs';
+  | 'sleep_logs'
+  | 'revision_schedules'
+  | 'report_cards';
 
 export interface OutboxOperation {
   op_id: string;

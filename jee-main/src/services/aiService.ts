@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase/client';
-import type { AiAllowedContext, AiCredentialStatus, AiMode } from '../types/domain';
+import type { AiAllowedContext, AiCredentialStatus, AiMode, ReportCardAiAnalysis } from '../types/domain';
 
 async function getAccessToken(): Promise<string> {
   if (!supabase) throw new Error('Supabase is not configured.');
@@ -135,4 +135,78 @@ export async function streamAiChat(params: {
   }
 
   return accumulated;
+}
+
+export async function requestStructuredAiReport(params: {
+  mode: 'weekly_report' | 'monthly_report' | 'overall_report';
+  contextSummary: string;
+  allowedSections: string[];
+  prompt: string;
+  signal?: AbortSignal;
+}): Promise<{ analysis: ReportCardAiAnalysis; model: string }> {
+  const token = await getAccessToken();
+  const res = await fetch(getFunctionUrl('ai-chat'), {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      mode: params.mode,
+      messages: [{ role: 'user', text: params.prompt }],
+      contextSummary: params.contextSummary,
+      allowedSections: params.allowedSections,
+      stream: false,
+    }),
+    signal: params.signal,
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `AI report request failed (HTTP ${res.status})`);
+  }
+
+  const rawText = String(data.text || '').trim();
+  const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+  let parsed: Partial<ReportCardAiAnalysis> & {
+    nextWeekPriorities?: string[];
+    nextPeriodStrategy?: string[];
+    strategicOutlook?: string[];
+  } = {};
+
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch {
+    parsed = {
+      bestAchievement: 'Generated narrative summary from available verified metrics.',
+      strongestSubject: 'See calculated breakdown',
+      weakestSubject: 'See calculated breakdown',
+      weakestChapters: [],
+      mostImportantIssue: cleaned.slice(0, 260) || 'Review quantitative metrics above.',
+      consistencyAssessment: 'Derived from recorded active study days.',
+      recommendations: ['Schedule targeted revision for your lowest-accuracy chapters.', 'Review due mistakes before your next mock.', 'Maintain balanced PCM study allocation.'],
+      nextPeriodPriorities: ['Complete overdue revisions', 'Log detailed test analysis'],
+    };
+  }
+
+  const nextPriorities =
+    parsed.nextPeriodPriorities ||
+    parsed.nextWeekPriorities ||
+    parsed.nextPeriodStrategy ||
+    parsed.strategicOutlook ||
+    [];
+
+  return {
+    model: String(data.model || 'gemini-4-hydrogen'),
+    analysis: {
+      bestAchievement: String(parsed.bestAchievement || 'Steady execution maintained in tracked modules.'),
+      strongestSubject: String(parsed.strongestSubject || 'See calculated subject data'),
+      weakestSubject: String(parsed.weakestSubject || 'See calculated subject data'),
+      weakestChapters: Array.isArray(parsed.weakestChapters) ? parsed.weakestChapters.map(String) : [],
+      mostImportantIssue: String(parsed.mostImportantIssue || 'Keep logging tests and mistakes for sharper diagnostics.'),
+      consistencyAssessment: String(parsed.consistencyAssessment || 'Calculated strictly from recorded daily study sessions.'),
+      recommendations: Array.isArray(parsed.recommendations) ? parsed.recommendations.map(String).slice(0, 5) : [],
+      nextPeriodPriorities: Array.isArray(nextPriorities) ? nextPriorities.map(String).slice(0, 5) : [],
+    },
+  };
 }

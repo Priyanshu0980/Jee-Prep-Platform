@@ -3,10 +3,15 @@ import type {
   BacklogPriorityFactors,
   ChapterProgress,
   ChapterStatus,
+  MistakeEntry,
   MockTest,
   PracticeLog,
+  ReportCardCalculatedMetrics,
+  ReportCardMeasuredSummary,
+  ReportPeriodType,
   SleepLog,
   StudySession,
+  Subject,
   SyllabusChapter,
   TestPaper,
 } from '../../types/domain';
@@ -408,4 +413,289 @@ export function aggregateStudyHoursByDay(
     map[key].bySubject[s.subject] = (map[key].bySubject[s.subject] || 0) + s.duration_seconds;
   }
   return map;
+}
+
+function enumerateDateKeys(startDate: string, endDate: string): string[] {
+  const keys: string[] = [];
+  const cursor = new Date(`${startDate}T00:00:00Z`);
+  const end = new Date(`${endDate}T00:00:00Z`);
+  if (Number.isNaN(cursor.getTime()) || Number.isNaN(end.getTime()) || cursor > end) return keys;
+  let guard = 0;
+  while (cursor <= end && guard < 1200) {
+    keys.push(cursor.toISOString().slice(0, 10));
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+    guard++;
+  }
+  return keys;
+}
+
+export function resolveReportDateRange(
+  periodType: ReportPeriodType,
+  sessions: StudySession[],
+  practiceLogs: PracticeLog[],
+  tests: MockTest[],
+  timeZone = 'Asia/Kolkata',
+  referenceDate: Date = new Date(),
+): { periodStart: string; periodEnd: string; prevStart: string | null; prevEnd: string | null; title: string } {
+  const todayKey = toLocalDateKey(referenceDate, timeZone) || referenceDate.toISOString().slice(0, 10);
+
+  if (periodType === 'weekly') {
+    const endDt = new Date(`${todayKey}T00:00:00Z`);
+    const startDt = new Date(endDt);
+    startDt.setUTCDate(startDt.getUTCDate() - 6);
+    const prevEndDt = new Date(startDt);
+    prevEndDt.setUTCDate(prevEndDt.getUTCDate() - 1);
+    const prevStartDt = new Date(prevEndDt);
+    prevStartDt.setUTCDate(prevStartDt.getUTCDate() - 6);
+    const periodStart = startDt.toISOString().slice(0, 10);
+    return {
+      periodStart,
+      periodEnd: todayKey,
+      prevStart: prevStartDt.toISOString().slice(0, 10),
+      prevEnd: prevEndDt.toISOString().slice(0, 10),
+      title: `Weekly Report (${periodStart} to ${todayKey})`,
+    };
+  }
+
+  if (periodType === 'monthly') {
+    const [yr, mo] = todayKey.split('-').map(Number);
+    const periodStart = `${yr}-${String(mo).padStart(2, '0')}-01`;
+    const prevDate = new Date(Date.UTC(yr, mo - 2, 1));
+    const prevYr = prevDate.getUTCFullYear();
+    const prevMo = prevDate.getUTCMonth() + 1;
+    const prevStart = `${prevYr}-${String(prevMo).padStart(2, '0')}-01`;
+    const prevLastDay = new Date(Date.UTC(yr, mo - 1, 0)).toISOString().slice(0, 10);
+    const monthLabel = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
+      new Date(`${periodStart}T00:00:00Z`),
+    );
+    return {
+      periodStart,
+      periodEnd: todayKey,
+      prevStart,
+      prevEnd: prevLastDay,
+      title: `Monthly Report — ${monthLabel}`,
+    };
+  }
+
+  // Overall: earliest recorded activity date through today
+  const candidateDates: string[] = [];
+  sessions.forEach((s) => !s.deleted_at && candidateDates.push(toLocalDateKey(s.started_at, timeZone)));
+  practiceLogs.forEach((p) => !p.deleted_at && candidateDates.push(p.practice_date));
+  tests.forEach((t) => !t.deleted_at && candidateDates.push(t.test_date));
+  const validDates = candidateDates.filter(Boolean).sort();
+  const earliest = validDates[0] || todayKey;
+
+  return {
+    periodStart: earliest,
+    periodEnd: todayKey,
+    prevStart: null,
+    prevEnd: null,
+    title: `Overall JEE 2028 Report (${earliest} to ${todayKey})`,
+  };
+}
+
+/**
+ * Deterministically computes Measured Data and Calculated Metrics for Weekly,
+ * Monthly, or Overall CanonEvent Report Cards. Never delegates math to AI.
+ */
+export function computeReportCardData(params: {
+  periodType: ReportPeriodType;
+  periodStart: string;
+  periodEnd: string;
+  prevStart: string | null;
+  prevEnd: string | null;
+  dailyGoalHours: number;
+  timeZone?: string;
+  sessions: StudySession[];
+  practiceLogs: PracticeLog[];
+  tests: MockTest[];
+  testPapers: TestPaper[];
+  chapters: SyllabusChapter[];
+  progressList: ChapterProgress[];
+  backlogs: BacklogItem[];
+  mistakes: MistakeEntry[];
+}): {
+  measuredSummary: ReportCardMeasuredSummary;
+  calculatedMetrics: ReportCardCalculatedMetrics;
+  statusGrade: string;
+} {
+  const tz = params.timeZone || 'Asia/Kolkata';
+  const inRange = (d: string) => d >= params.periodStart && d <= params.periodEnd;
+  const inPrevRange = (d: string) => Boolean(params.prevStart && params.prevEnd && d >= params.prevStart && d <= params.prevEnd);
+
+  // 1. Study sessions
+  const rangeSessions = params.sessions.filter((s) => !s.deleted_at && inRange(toLocalDateKey(s.started_at, tz)));
+  const prevSessions = params.sessions.filter((s) => !s.deleted_at && inPrevRange(toLocalDateKey(s.started_at, tz)));
+
+  const studySecondsBySubject: Record<Subject, number> = { Physics: 0, Chemistry: 0, Mathematics: 0 };
+  const dailyMap: Record<string, number> = {};
+  let totalStudySeconds = 0;
+
+  for (const s of rangeSessions) {
+    totalStudySeconds += s.duration_seconds;
+    if (s.subject === 'Physics' || s.subject === 'Chemistry' || s.subject === 'Mathematics') {
+      studySecondsBySubject[s.subject] += s.duration_seconds;
+    }
+    const dayKey = toLocalDateKey(s.started_at, tz);
+    if (dayKey) dailyMap[dayKey] = (dailyMap[dayKey] || 0) + s.duration_seconds;
+  }
+
+  const allDays = enumerateDateKeys(params.periodStart, params.periodEnd);
+  const totalDaysInRange = Math.max(1, allDays.length);
+  const seriesDays = allDays.slice(-31);
+  const dailyStudySeries = seriesDays.map((date) => ({
+    date,
+    hours: Math.round(((dailyMap[date] || 0) / 3600) * 100) / 100,
+  }));
+  const activeDays = Object.values(dailyMap).filter((sec) => sec >= 600).length;
+  const dailyAverageHours = Math.round((totalStudySeconds / 3600 / totalDaysInRange) * 10) / 10;
+  const targetTotalHours = Math.max(1, params.dailyGoalHours * totalDaysInRange);
+  const goalCompletionPct = Math.min(150, Math.round((totalStudySeconds / 3600 / targetTotalHours) * 100));
+
+  const prevStudySeconds = prevSessions.reduce((acc, s) => acc + s.duration_seconds, 0);
+  const previousPeriodStudyHoursDelta =
+    params.prevStart && prevSessions.length > 0
+      ? Math.round(((totalStudySeconds - prevStudySeconds) / 3600) * 10) / 10
+      : null;
+
+  // 2. Practice logs
+  const rangePractice = params.practiceLogs.filter((p) => !p.deleted_at && inRange(p.practice_date));
+  const prevPractice = params.practiceLogs.filter((p) => !p.deleted_at && inPrevRange(p.practice_date));
+  const questionsAttempted = rangePractice.reduce((acc, p) => acc + p.attempted, 0);
+  const questionsCorrect = rangePractice.reduce((acc, p) => acc + p.correct, 0);
+  const questionsIncorrect = rangePractice.reduce((acc, p) => acc + p.incorrect, 0);
+  const practiceAccStats = computePracticeAccuracy(rangePractice);
+  const prevPracticeStats = computePracticeAccuracy(prevPractice);
+  const practiceAccuracyPct = questionsAttempted > 0 ? practiceAccStats.accuracyPct : null;
+  const previousPeriodAccuracyDelta =
+    params.prevStart && prevPractice.length > 0 && practiceAccuracyPct !== null
+      ? Math.round((practiceAccuracyPct - prevPracticeStats.accuracyPct) * 10) / 10
+      : null;
+  const chaptersPracticed = Array.from(new Set(rangePractice.map((p) => p.chapter_name).filter(Boolean)));
+
+  // 3. Mock Tests (strictly separated Main vs Advanced)
+  const rangeTests = params.tests.filter((t) => !t.deleted_at && !t.is_draft && inRange(t.test_date));
+  const prevTests = params.tests.filter((t) => !t.deleted_at && !t.is_draft && inPrevRange(t.test_date));
+
+  const calcExamPct = (items: MockTest[], exam: 'JEE Main' | 'JEE Advanced'): number | null => {
+    const pcts = items
+      .filter((t) => t.exam_type === exam)
+      .map((t) => computeTestAnalytics(t, params.testPapers).percentage)
+      .filter((p): p is number => p !== null);
+    if (!pcts.length) return null;
+    return Math.round((pcts.reduce((a, b) => a + b, 0) / pcts.length) * 10) / 10;
+  };
+
+  const mainAvgScorePct = calcExamPct(rangeTests, 'JEE Main');
+  const advAvgScorePct = calcExamPct(rangeTests, 'JEE Advanced');
+  const prevMainAvg = calcExamPct(prevTests, 'JEE Main');
+  const previousPeriodMainScoreDelta =
+    mainAvgScorePct !== null && prevMainAvg !== null ? Math.round((mainAvgScorePct - prevMainAvg) * 10) / 10 : null;
+
+  // 4. Syllabus & Revisions
+  const activeChapters = params.chapters.filter((c) => !c.deleted_at);
+  const progressByChapter = new Map(params.progressList.filter((p) => !p.deleted_at).map((p) => [p.chapter_id, p]));
+  const subjectTotals: Record<Subject, number[]> = { Physics: [], Chemistry: [], Mathematics: [] };
+  const chapterScores: Array<{ subject: Subject; name: string; mastery: number }> = [];
+  let chaptersUpdatedCount = 0;
+  let revisionsCompletedCount = 0;
+
+  for (const ch of activeChapters) {
+    const prog = progressByChapter.get(ch.id);
+    const mastery = prog ? computeChapterMastery(prog).score : 0;
+    subjectTotals[ch.subject].push(mastery);
+    chapterScores.push({ subject: ch.subject, name: ch.name, mastery });
+    if (prog && prog.last_studied_at && inRange(toLocalDateKey(prog.last_studied_at, tz))) {
+      chaptersUpdatedCount++;
+      revisionsCompletedCount += [prog.rev1_done, prog.rev2_done, prog.rev3_done].filter(Boolean).length;
+    }
+  }
+
+  const avg = (arr: number[]) => (arr.length ? Math.round((arr.reduce((a, b) => a + b, 0) / arr.length) * 10) / 10 : 0);
+  const subjectMastery: Record<Subject, number> = {
+    Physics: avg(subjectTotals.Physics),
+    Chemistry: avg(subjectTotals.Chemistry),
+    Mathematics: avg(subjectTotals.Mathematics),
+  };
+  const overallSyllabusMasteryPct = avg(chapterScores.map((c) => c.mastery));
+  const weakestChapters = chapterScores
+    .filter((c) => c.mastery > 0 && c.mastery < 60)
+    .sort((a, b) => a.mastery - b.mastery)
+    .slice(0, 5);
+  const mostImprovedAreas = chapterScores
+    .filter((c) => c.mastery >= 70)
+    .sort((a, b) => b.mastery - a.mastery)
+    .slice(0, 4)
+    .map((c) => `${c.subject}: ${c.name} (${c.mastery}%)`);
+
+  // 5. Backlogs & Mistakes
+  const activeBacklogs = params.backlogs.filter((b) => !b.deleted_at);
+  const backlogsCompletedCount = activeBacklogs.filter(
+    (b) => b.status === 'completed' && inRange(toLocalDateKey(b.updated_at, tz)),
+  ).length;
+  const backlogsRemainingCount = activeBacklogs.filter((b) => b.status !== 'completed').length;
+
+  const activeMistakes = params.mistakes.filter((m) => !m.deleted_at);
+  const rangeMistakes = activeMistakes.filter((m) => inRange(toLocalDateKey(m.updated_at, tz)));
+  const mistakesReviewedCount = rangeMistakes.filter((m) => m.status === 'reviewed').length;
+  const mistakesReattemptedOkCount = rangeMistakes.filter((m) => m.status === 'reattempted_ok').length;
+  const mistakesReattemptedFailCount = rangeMistakes.filter((m) => m.status === 'reattempted_fail').length;
+
+  // 6. Data completeness notices (never fabricate when missing!)
+  const missingDataNotices: string[] = [];
+  if (rangeSessions.length === 0) missingDataNotices.push('No focus study sessions recorded in this date range.');
+  if (rangePractice.length === 0) missingDataNotices.push('No question practice logs recorded in this date range.');
+  if (rangeTests.length === 0) missingDataNotices.push('No completed mock tests recorded in this date range.');
+
+  // Honest deterministic status band
+  let statusGrade = 'Needs Data';
+  if (rangeSessions.length > 0 || rangePractice.length > 0 || rangeTests.length > 0) {
+    if (goalCompletionPct >= 80 && (practiceAccuracyPct === null || practiceAccuracyPct >= 72)) {
+      statusGrade = 'Strong Execution';
+    } else if (goalCompletionPct >= 50) {
+      statusGrade = 'Steady Progress';
+    } else {
+      statusGrade = 'Needs Momentum';
+    }
+  }
+
+  return {
+    measuredSummary: {
+      totalStudySeconds,
+      studySecondsBySubject,
+      dailyStudySeries,
+      activeDays,
+      totalDaysInRange,
+      questionsAttempted,
+      questionsCorrect,
+      questionsIncorrect,
+      chaptersPracticed,
+      testsTakenCount: rangeTests.length,
+      mainTestsCount: rangeTests.filter((t) => t.exam_type === 'JEE Main').length,
+      advTestsCount: rangeTests.filter((t) => t.exam_type === 'JEE Advanced').length,
+      chaptersUpdatedCount,
+      revisionsCompletedCount,
+      backlogsCompletedCount,
+      backlogsRemainingCount,
+      mistakesReviewedCount,
+      mistakesReattemptedOkCount,
+      mistakesReattemptedFailCount,
+    },
+    calculatedMetrics: {
+      dailyAverageHours,
+      goalCompletionPct,
+      practiceAccuracyPct,
+      mainAvgScorePct,
+      advAvgScorePct,
+      overallSyllabusMasteryPct,
+      subjectMastery,
+      weakestChapters,
+      mostImprovedAreas,
+      previousPeriodStudyHoursDelta,
+      previousPeriodAccuracyDelta,
+      previousPeriodMainScoreDelta,
+      missingDataNotices,
+    },
+    statusGrade,
+  };
 }

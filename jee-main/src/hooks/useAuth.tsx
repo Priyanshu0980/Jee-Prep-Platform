@@ -13,11 +13,7 @@ interface AuthContextValue {
   profile: UserProfile | null;
   loading: boolean;
   supabaseReady: boolean;
-  signInWithEmail: (email: string, password: string) => Promise<void>;
-  signUpWithEmail: (email: string, password: string, displayName?: string) => Promise<{ needsEmailConfirmation: boolean }>;
   signInWithGoogle: () => Promise<void>;
-  sendPasswordReset: (email: string) => Promise<void>;
-  updatePassword: (newPassword: string) => Promise<void>;
   signOut: (forceDiscardUnsynced?: boolean) => Promise<{ blockedByUnsynced: boolean; pendingCount: number }>;
   refreshProfile: () => Promise<void>;
   seedInitialSyllabusIfEmpty: (userId: string) => Promise<void>;
@@ -175,43 +171,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [loadLocalProfile]);
 
-  const signInWithEmail = useCallback(async (email: string, password: string) => {
-    if (!supabase) throw new Error('Supabase is not configured. Check your environment variables.');
-    const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-    if (error) throw error;
-    if (data.user) {
-      await pullUserSnapshotFromSupabase(data.user.id).catch(() => {});
-      await loadLocalProfile(data.user.id, data.user);
-    }
-  }, [loadLocalProfile]);
-
-  const signUpWithEmail = useCallback(
-    async (email: string, password: string, displayName?: string) => {
-      if (!supabase) throw new Error('Supabase is not configured. Check your environment variables.');
-      const { data, error } = await supabase.auth.signUp({
-        email: email.trim(),
-        password,
-        options: {
-          emailRedirectTo: getAuthRedirectUrl('/auth/callback'),
-          data: displayName ? { full_name: displayName.trim(), name: displayName.trim() } : undefined,
-        },
-      });
-      if (error) throw error;
-      if (data.user && data.session) {
-        await loadLocalProfile(data.user.id, data.user);
-        return { needsEmailConfirmation: false };
-      }
-      return { needsEmailConfirmation: true };
-    },
-    [loadLocalProfile],
-  );
-
   const signInWithGoogle = useCallback(async () => {
-    if (!supabase) throw new Error('Supabase is not configured.');
+    if (!supabase) {
+      throw new Error('Supabase credentials are not configured in this environment yet.');
+    }
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
         redirectTo: getAuthRedirectUrl('/auth/callback'),
+        scopes: 'openid email profile',
         queryParams: {
           prompt: 'select_account',
         },
@@ -230,20 +198,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const sendPasswordReset = useCallback(async (email: string) => {
-    if (!supabase) throw new Error('Supabase is not configured.');
-    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: getAuthRedirectUrl('/auth/callback?type=recovery'),
-    });
-    if (error) throw error;
-  }, []);
-
-  const updatePassword = useCallback(async (newPassword: string) => {
-    if (!supabase) throw new Error('Supabase is not configured.');
-    const { error } = await supabase.auth.updateUser({ password: newPassword });
-    if (error) throw error;
-  }, []);
-
   const signOut = useCallback(
     async (forceDiscardUnsynced = false) => {
       if (user) {
@@ -254,7 +208,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (pendingCount > 0 && !forceDiscardUnsynced) {
           return { blockedByUnsynced: true, pendingCount };
         }
-        // Clear user-specific local cache on logout so another user on this device never sees private data
         await clearAllLocalDataForUser(user.id).catch(() => {});
       }
       if (supabase) {
@@ -276,11 +229,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         profile,
         loading,
         supabaseReady: isSupabaseConfigured,
-        signInWithEmail,
-        signUpWithEmail,
         signInWithGoogle,
-        sendPasswordReset,
-        updatePassword,
         signOut,
         refreshProfile,
         seedInitialSyllabusIfEmpty,
