@@ -1,0 +1,22 @@
+project_id = "jee-2028-tracker"
+
+[api]
+enabled = true
+port = 54321
+
+[auth]
+enabled = true
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["https://localhost:5173", "http://127.0.0.1:5173"]
+
+[functions.ai-credentials]
+verify_jwt = true
+
+[functions.ai-chat]
+verify_jwt = true
+
+[functions.calendar]
+verify_jwt = true
+
+[functions.account]
+verify_jwt = true

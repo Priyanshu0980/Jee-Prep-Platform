@@ -1,0 +1,405 @@
+import { useState, type ReactNode } from 'react';
+import { NavLink, useNavigate } from 'react-router-dom';
+import {
+  AlertTriangle,
+  BarChart3,
+  Bell,
+  BookOpen,
+  Calendar,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  CloudOff,
+  FileText,
+  Flag,
+  Layers,
+  LayoutDashboard,
+  LogOut,
+  Moon,
+  RefreshCw,
+  Search,
+  Settings,
+  Sparkles,
+  Sun,
+  Target,
+  Timer,
+} from 'lucide-react';
+import { BrandLogo } from '../ui/BrandLogo';
+import { FocusPlayerBar } from './FocusPlayerBar';
+import { CommandPalette } from './CommandPalette';
+import { useAppStore } from '../../stores/useAppStore';
+import { useAuth } from '../../hooks/useAuth';
+import { useSyncManager } from '../../hooks/useSyncManager';
+
+const NAV_GROUPS = [
+  {
+    label: 'Workspace',
+    items: [
+      { to: '/app', label: 'Dashboard', icon: LayoutDashboard, end: true },
+      { to: '/app/focus', label: 'Focus Timer', icon: Timer },
+      { to: '/app/planner', label: 'Study Planner', icon: Calendar },
+    ],
+  },
+  {
+    label: 'Preparation',
+    items: [
+      { to: '/app/syllabus', label: 'Syllabus', icon: BookOpen },
+      { to: '/app/tests', label: 'Mock Tests', icon: FileText },
+      { to: '/app/practice', label: 'Practice Log', icon: Target },
+      { to: '/app/mistakes', label: 'Mistakes', icon: Flag },
+      { to: '/app/backlog', label: 'Backlog', icon: Layers },
+    ],
+  },
+  {
+    label: 'Intelligence',
+    items: [
+      { to: '/app/analytics', label: 'Analytics', icon: BarChart3 },
+      { to: '/app/ai', label: 'AI Mentor', icon: Sparkles },
+      { to: '/app/settings', label: 'Settings', icon: Settings },
+    ],
+  },
+];
+
+const MOBILE_TABS = [
+  { to: '/app', label: 'Home', icon: LayoutDashboard, end: true },
+  { to: '/app/syllabus', label: 'Syllabus', icon: BookOpen },
+  { to: '/app/tests', label: 'Tests', icon: FileText },
+  { to: '/app/planner', label: 'Planner', icon: Calendar },
+  { to: '/app/ai', label: 'AI', icon: Sparkles },
+];
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const { user, profile, signOut } = useAuth();
+  const navigate = useNavigate();
+  const {
+    theme,
+    setTheme,
+    sidebarCollapsed,
+    toggleSidebar,
+    setCommandPaletteOpen,
+    syncStatus,
+    pendingOutboxCount,
+    conflictCount,
+    notifications,
+    markNotificationsRead,
+  } = useAppStore();
+  const { runSync } = useSyncManager(user?.id);
+
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [logoutConfirmPending, setLogoutConfirmPending] = useState<number | null>(null);
+
+  const unreadCount = notifications.filter((n) => !n.read).length;
+
+  const handleLogout = async (force = false) => {
+    const res = await signOut(force);
+    if (res.blockedByUnsynced) {
+      setLogoutConfirmPending(res.pendingCount);
+      return;
+    }
+    setLogoutConfirmPending(null);
+    navigate('/');
+  };
+
+  const renderSyncPill = () => {
+    if (syncStatus === 'offline') {
+      return (
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/15 px-2.5 py-1 text-xs font-medium text-amber-400">
+          <CloudOff className="h-3.5 w-3.5" />
+          Offline{pendingOutboxCount > 0 ? ` · ${pendingOutboxCount} queued` : ''}
+        </span>
+      );
+    }
+    if (syncStatus === 'syncing') {
+      return (
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-500/30 bg-blue-500/15 px-2.5 py-1 text-xs font-medium text-blue-400">
+          <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+          Synchronizing
+        </span>
+      );
+    }
+    if (syncStatus === 'conflict') {
+      return (
+        <button
+          type="button"
+          onClick={() => navigate('/app/settings?tab=data')}
+          className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-xs font-medium text-amber-300"
+        >
+          <AlertTriangle className="h-3.5 w-3.5" />
+          {conflictCount} conflict{conflictCount > 1 ? 's' : ''}
+        </button>
+      );
+    }
+    if (syncStatus === 'error') {
+      return (
+        <button
+          type="button"
+          onClick={() => void runSync(false)}
+          className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/30 bg-rose-500/15 px-2.5 py-1 text-xs font-medium text-rose-400"
+        >
+          <AlertTriangle className="h-3.5 w-3.5" />
+          Sync failed · Retry
+        </button>
+      );
+    }
+    return (
+      <button
+        type="button"
+        onClick={() => void runSync(true)}
+        title="All changes synced — click to refresh"
+        className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+      >
+        <CheckCircle2 className="h-3.5 w-3.5 text-[var(--ok)]" />
+        <span className="hidden sm:inline">Synced</span>
+      </button>
+    );
+  };
+
+  return (
+    <div className="min-h-screen bg-[var(--bg-base)] text-[var(--text-primary)]">
+      {/* Desktop Spotify-inspired Sidebar */}
+      <aside
+        aria-label="Main navigation"
+        className={`fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-elevated)] transition-[width] duration-200 md:flex ${
+          sidebarCollapsed ? 'w-[76px]' : 'w-60'
+        }`}
+      >
+        <div className="flex h-16 items-center justify-between border-b border-[var(--border-subtle)] px-4">
+          <button type="button" onClick={() => navigate('/app')} className="flex items-center">
+            <BrandLogo size={32} showWordmark={!sidebarCollapsed} />
+          </button>
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            className="flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+          >
+            {sidebarCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+          </button>
+        </div>
+
+        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.label}>
+              {!sidebarCollapsed && (
+                <div className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                  {group.label}
+                </div>
+              )}
+              <div className="space-y-1">
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      end={item.end}
+                      title={sidebarCollapsed ? item.label : undefined}
+                      className={({ isActive }) =>
+                        `flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition ${
+                          isActive
+                            ? 'bg-[var(--accent-soft)] text-[var(--accent)] shadow-[inset_3px_0_0_var(--accent)]'
+                            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
+                        }`
+                      }
+                    >
+                      <Icon className="h-4 w-4 shrink-0" />
+                      {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                    </NavLink>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </nav>
+
+        <div className="border-t border-[var(--border-subtle)] p-3 pb-20">
+          <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--bg-subtle)] px-3 py-2">
+            {!sidebarCollapsed && (
+              <div className="min-w-0">
+                <div className="truncate text-xs font-semibold text-[var(--text-primary)]">
+                  {profile?.display_name || user?.email?.split('@')[0] || 'Aspirant'}
+                </div>
+                <div className="truncate text-[11px] text-[var(--text-muted)]">
+                  JEE {profile?.target_year || 2028} · {profile?.prep_type || 'Dropper'}
+                </div>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => void handleLogout(false)}
+              title="Sign out"
+              aria-label="Sign out"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-card)] hover:text-[var(--bad)]"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Content Frame */}
+      <div className={`transition-[padding] duration-200 ${sidebarCollapsed ? 'md:pl-[76px]' : 'md:pl-60'}`}>
+        {/* Top Utility Bar */}
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-base)]/90 px-4 backdrop-blur-md md:px-6">
+          <div className="flex items-center gap-3 md:hidden">
+            <BrandLogo size={28} compact />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setCommandPaletteOpen(true)}
+            className="hidden max-w-md flex-1 items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-1.5 text-sm text-[var(--text-muted)] transition hover:border-[var(--border-strong)] sm:flex"
+          >
+            <span className="flex items-center gap-2">
+              <Search className="h-3.5 w-3.5" />
+              <span>Search chapters, tests, tasks...</span>
+            </span>
+            <kbd className="rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono-num text-[10px]">
+              Ctrl K
+            </kbd>
+          </button>
+
+          <div className="flex items-center gap-2">
+            {renderSyncPill()}
+
+            <button
+              type="button"
+              onClick={() => setCommandPaletteOpen(true)}
+              aria-label="Open search"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] sm:hidden"
+            >
+              <Search className="h-4 w-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setTheme(theme === 'dark' ? 'amoled' : theme === 'amoled' ? 'light' : 'dark')}
+              aria-label="Cycle theme (Dark / AMOLED / Light)"
+              title={`Theme: ${theme}`}
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            >
+              {theme === 'light' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setNotifOpen((o) => !o);
+                  markNotificationsRead();
+                }}
+                aria-label="Notifications"
+                className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              >
+                <Bell className="h-4 w-4" />
+                {unreadCount > 0 && (
+                  <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[var(--accent)]" />
+                )}
+              </button>
+              {notifOpen && (
+                <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-card)] p-3 shadow-2xl">
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                      Activity & Reminders
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setNotifOpen(false)}
+                      className="text-xs text-[var(--accent)]"
+                    >
+                      Close
+                    </button>
+                  </div>
+                  {notifications.length === 0 ? (
+                    <p className="py-4 text-center text-xs text-[var(--text-muted)]">
+                      No alerts right now. Stay focused.
+                    </p>
+                  ) : (
+                    <div className="max-h-64 space-y-2 overflow-y-auto">
+                      {notifications.map((n) => (
+                        <div
+                          key={n.id}
+                          className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-2.5"
+                        >
+                          <div className="text-xs font-semibold text-[var(--text-primary)]">{n.title}</div>
+                          <div className="mt-0.5 text-xs text-[var(--text-secondary)]">{n.body}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+
+        {/* Page Container (padded above persistent Focus Bar + Mobile Bottom Nav) */}
+        <main className="mx-auto max-w-7xl px-4 pb-36 pt-5 md:px-6 md:pb-24">{children}</main>
+      </div>
+
+      {/* Persistent Spotify-like Bottom Focus Bar */}
+      <FocusPlayerBar />
+
+      {/* Mobile Bottom Navigation */}
+      <nav
+        aria-label="Mobile navigation"
+        className="fixed bottom-0 left-0 right-0 z-30 flex h-16 items-center justify-around border-t border-[var(--border-subtle)] bg-[var(--bg-elevated)]/95 backdrop-blur-md md:hidden"
+      >
+        {MOBILE_TABS.map((t) => {
+          const Icon = t.icon;
+          return (
+            <NavLink
+              key={t.to}
+              to={t.to}
+              end={t.end}
+              className={({ isActive }) =>
+                `flex flex-col items-center gap-0.5 px-2 py-1 text-[11px] font-medium ${
+                  isActive ? 'text-[var(--accent)]' : 'text-[var(--text-secondary)]'
+                }`
+              }
+            >
+              <Icon className="h-5 w-5" />
+              <span>{t.label}</span>
+            </NavLink>
+          );
+        })}
+      </nav>
+
+      {/* Command Palette */}
+      <CommandPalette />
+
+      {/* Unsynced Logout Warning Dialog */}
+      {logoutConfirmPending !== null && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-card)] p-6 shadow-2xl">
+            <h3 className="text-lg font-bold text-[var(--text-primary)]">Unsynced offline changes</h3>
+            <p className="mt-2 text-sm text-[var(--text-secondary)]">
+              You have <strong className="text-[var(--warn)]">{logoutConfirmPending}</strong> change(s) queued offline
+              that have not synced to the cloud yet. Signing out now will clear local user data on this device.
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setLogoutConfirmPending(null)}
+                className="rounded-xl border border-[var(--border-subtle)] px-4 py-2 text-sm font-medium"
+              >
+                Cancel & stay signed in
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleLogout(true)}
+                className="rounded-xl bg-[var(--bad)] px-4 py-2 text-sm font-semibold text-white"
+              >
+                Discard & sign out
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
