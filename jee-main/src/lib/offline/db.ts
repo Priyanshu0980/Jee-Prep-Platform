@@ -1,9 +1,13 @@
 import Dexie, { type Table } from 'dexie';
 import type {
+  AiActionLogItem,
   AiConversation,
+  AiMemoryItem,
   AiMessage,
   BacklogItem,
+  BreakRecord,
   ChapterProgress,
+  ChapterProgressHistory,
   DailyNote,
   MistakeEntry,
   MockTest,
@@ -39,7 +43,9 @@ export class CanonEventOfflineDB extends Dexie {
   profiles!: Table<UserProfile, string>;
   syllabus_chapters!: Table<SyllabusChapter, string>;
   chapter_progress!: Table<ChapterProgress, string>;
+  chapter_progress_history!: Table<ChapterProgressHistory, string>;
   study_sessions!: Table<StudySession, string>;
+  break_records!: Table<BreakRecord, string>;
   daily_notes!: Table<DailyNote, string>;
   tasks!: Table<StudyTask, string>;
   tests!: Table<MockTest, string>;
@@ -52,6 +58,8 @@ export class CanonEventOfflineDB extends Dexie {
   report_cards!: Table<ReportCard, string>;
   ai_conversations!: Table<AiConversation, string>;
   ai_messages!: Table<AiMessage, string>;
+  ai_memories!: Table<AiMemoryItem, string>;
+  ai_action_history!: Table<AiActionLogItem, string>;
   outbox!: Table<OutboxOperation, string>;
   active_timers!: Table<ActiveTimerSnapshot, string>;
 
@@ -61,7 +69,9 @@ export class CanonEventOfflineDB extends Dexie {
       profiles: 'id',
       syllabus_chapters: 'id, user_id, [user_id+subject], deleted_at',
       chapter_progress: 'id, user_id, [user_id+chapter_id], deleted_at',
+      chapter_progress_history: 'id, user_id, chapter_id, created_at',
       study_sessions: 'id, user_id, started_at, deleted_at',
+      break_records: 'id, user_id, started_at, deleted_at',
       daily_notes: 'id, user_id, [user_id+note_date], deleted_at',
       tasks: 'id, user_id, due_date, status, deleted_at',
       tests: 'id, user_id, test_date, exam_type, deleted_at',
@@ -74,6 +84,8 @@ export class CanonEventOfflineDB extends Dexie {
       report_cards: 'id, user_id, period_type, period_start, deleted_at',
       ai_conversations: 'id, user_id, updated_at, deleted_at',
       ai_messages: 'id, user_id, conversation_id, created_at',
+      ai_memories: 'id, user_id, category, deleted_at',
+      ai_action_history: 'id, user_id, created_at',
       outbox: 'op_id, user_id, status, table, record_id, client_timestamp',
       active_timers: 'user_id',
     });
@@ -89,7 +101,9 @@ export async function clearAllLocalDataForUser(userId: string): Promise<void> {
       db.profiles,
       db.syllabus_chapters,
       db.chapter_progress,
+      db.chapter_progress_history,
       db.study_sessions,
+      db.break_records,
       db.daily_notes,
       db.tasks,
       db.tests,
@@ -102,6 +116,8 @@ export async function clearAllLocalDataForUser(userId: string): Promise<void> {
       db.report_cards,
       db.ai_conversations,
       db.ai_messages,
+      db.ai_memories,
+      db.ai_action_history,
       db.outbox,
       db.active_timers,
     ],
@@ -109,7 +125,9 @@ export async function clearAllLocalDataForUser(userId: string): Promise<void> {
       await db.profiles.where('id').equals(userId).delete();
       await db.syllabus_chapters.where('user_id').equals(userId).delete();
       await db.chapter_progress.where('user_id').equals(userId).delete();
+      await db.chapter_progress_history.where('user_id').equals(userId).delete();
       await db.study_sessions.where('user_id').equals(userId).delete();
+      await db.break_records.where('user_id').equals(userId).delete();
       await db.daily_notes.where('user_id').equals(userId).delete();
       await db.tasks.where('user_id').equals(userId).delete();
       await db.tests.where('user_id').equals(userId).delete();
@@ -122,6 +140,8 @@ export async function clearAllLocalDataForUser(userId: string): Promise<void> {
       await db.report_cards.where('user_id').equals(userId).delete();
       await db.ai_conversations.where('user_id').equals(userId).delete();
       await db.ai_messages.where('user_id').equals(userId).delete();
+      await db.ai_memories.where('user_id').equals(userId).delete();
+      await db.ai_action_history.where('user_id').equals(userId).delete();
       await db.outbox.where('user_id').equals(userId).delete();
       await db.active_timers.where('user_id').equals(userId).delete();
     },

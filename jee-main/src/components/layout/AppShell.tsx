@@ -6,7 +6,7 @@ import {
   Bell,
   BookOpen,
   Calendar,
-  CalendarCheck,
+  CalendarDays,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -18,57 +18,95 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Monitor,
   Moon,
+  PanelRightOpen,
   RefreshCw,
   Search,
   Settings,
+  Sparkles,
   Sun,
   Target,
+  Timer,
+  User,
+  Users,
   X,
 } from 'lucide-react';
-import { BrandLogo } from '../ui/BrandLogo';
+import { BrandLogo, MynoAiOrbitIcon } from '../ui/BrandLogo';
 import { FocusPlayerBar } from './FocusPlayerBar';
 import { CommandPalette } from './CommandPalette';
 import { MynoAiWidget } from '../../features/ai/MynoAiWidget';
 import { useAppStore } from '../../stores/useAppStore';
 import { useAuth } from '../../hooks/useAuth';
 import { useSyncManager } from '../../hooks/useSyncManager';
+import { trackProductEvent } from '../../services/analyticsTracker';
 
-const NAV_GROUPS = [
+interface NavItem {
+  to: string;
+  label: string;
+  icon: typeof LayoutDashboard;
+  end?: boolean;
+}
+
+const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
   {
-    label: 'Workspace',
+    label: 'Overview',
     items: [
-      { to: '/app', label: 'Overview', icon: LayoutDashboard, end: true },
-      { to: '/app/today', label: 'Today', icon: CalendarCheck },
-      { to: '/app/planner', label: 'Planner', icon: Calendar },
+      { to: '/app', label: 'Dashboard', icon: LayoutDashboard, end: true },
     ],
   },
   {
     label: 'Preparation',
     items: [
       { to: '/app/syllabus', label: 'Syllabus', icon: BookOpen },
-      { to: '/app/tests', label: 'Tests', icon: FileText },
+      { to: '/app/focus', label: 'Study Sessions', icon: Timer },
       { to: '/app/practice', label: 'Practice', icon: Target },
       { to: '/app/backlogs', label: 'Backlogs', icon: Layers },
       { to: '/app/mistakes', label: 'Mistakes', icon: Flag },
     ],
   },
   {
-    label: 'Intelligence',
+    label: 'Performance',
     items: [
+      { to: '/app/tests', label: 'Tests', icon: FileText },
       { to: '/app/analytics', label: 'Analytics', icon: BarChart3 },
       { to: '/app/reports', label: 'Reports', icon: FileBarChart2 },
+    ],
+  },
+  {
+    label: 'Planning',
+    items: [
+      { to: '/app/planner', label: 'Planner', icon: Calendar },
+      { to: '/app/calendar', label: 'Calendar', icon: CalendarDays },
+    ],
+  },
+  {
+    label: 'Intelligence',
+    items: [
+      { to: '/app/myno', label: 'Myno AI', icon: Sparkles },
+    ],
+  },
+  {
+    label: 'Workspace',
+    items: [
+      { to: '/app/workspace', label: 'Shared Workspace', icon: Users },
+    ],
+  },
+  {
+    label: 'Account',
+    items: [
+      { to: '/app/profile', label: 'Profile', icon: User },
       { to: '/app/settings', label: 'Settings', icon: Settings },
     ],
   },
 ];
 
-const MOBILE_TABS = [
-  { to: '/app', label: 'Overview', icon: LayoutDashboard, end: true },
-  { to: '/app/today', label: 'Today', icon: CalendarCheck },
+// Mobile hybrid bottom bar: Dashboard, Syllabus, Planner, Analytics, and More
+const MOBILE_BOTTOM_TABS = [
+  { to: '/app', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/app/syllabus', label: 'Syllabus', icon: BookOpen },
-  { to: '/app/tests', label: 'Tests', icon: FileText },
-  { to: '/app/reports', label: 'Reports', icon: FileBarChart2 },
+  { to: '/app/planner', label: 'Planner', icon: Calendar },
+  { to: '/app/analytics', label: 'Analytics', icon: BarChart3 },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -81,7 +119,12 @@ export function AppShell({ children }: { children: ReactNode }) {
     sidebarCollapsed,
     toggleSidebar,
     setCommandPaletteOpen,
+    rightPanel,
+    rightPanelTitle,
+    setRightPanel,
+    mynoContext,
     setMynoContext,
+    openMynoWithPrompt,
     syncStatus,
     pendingOutboxCount,
     conflictCount,
@@ -90,28 +133,33 @@ export function AppShell({ children }: { children: ReactNode }) {
   } = useAppStore();
   const { runSync } = useSyncManager(user?.id);
 
-  useEffect(() => {
-    const labelMap: Record<string, string> = {
-      '/app': 'Overview',
-      '/app/today': 'Today',
-      '/app/syllabus': 'Syllabus',
-      '/app/tests': 'Tests',
-      '/app/practice': 'Practice',
-      '/app/planner': 'Planner',
-      '/app/backlogs': 'Backlogs',
-      '/app/mistakes': 'Mistakes',
-      '/app/analytics': 'Analytics',
-      '/app/reports': 'Reports',
-      '/app/settings': 'Settings',
-      '/app/focus': 'Focus Mode',
-    };
-    const pageLabel = labelMap[location.pathname] || 'Workspace';
-    setMynoContext({ route: location.pathname, pageLabel });
-  }, [location.pathname, setMynoContext]);
-
   const [notifOpen, setNotifOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [logoutConfirmPending, setLogoutConfirmPending] = useState<number | null>(null);
+
+  useEffect(() => {
+    const labelMap: Record<string, string> = {
+      '/app': 'Dashboard',
+      '/app/today': 'Today',
+      '/app/syllabus': 'Syllabus',
+      '/app/focus': 'Study Sessions',
+      '/app/practice': 'Practice',
+      '/app/backlogs': 'Backlogs',
+      '/app/mistakes': 'Mistakes',
+      '/app/tests': 'Tests',
+      '/app/analytics': 'Analytics',
+      '/app/reports': 'Reports',
+      '/app/planner': 'Planner',
+      '/app/calendar': 'Calendar',
+      '/app/myno': 'Myno AI',
+      '/app/workspace': 'Shared Workspace',
+      '/app/profile': 'Profile',
+      '/app/settings': 'Settings',
+    };
+    const pageLabel = labelMap[location.pathname] || 'Workspace';
+    setMynoContext({ route: location.pathname, pageLabel });
+    trackProductEvent('page_view', { route: location.pathname });
+  }, [location.pathname, setMynoContext]);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
@@ -181,7 +229,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen bg-[var(--bg-primary)] text-[var(--text-primary)]">
-      {/* Desktop Spotify-inspired Sidebar */}
+      {/* Desktop Hybrid Grouped Sidebar */}
       <aside
         aria-label="Main navigation"
         className={`fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] transition-[width] duration-200 md:flex ${
@@ -195,6 +243,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <button
             type="button"
             onClick={toggleSidebar}
+            title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             className="flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           >
@@ -202,15 +251,15 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
         </div>
 
-        <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+        <nav className="flex-1 space-y-4 overflow-y-auto px-3 py-4">
           {NAV_GROUPS.map((group) => (
             <div key={group.label}>
               {!sidebarCollapsed && (
-                <div className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                <div className="mb-1 px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
                   {group.label}
                 </div>
               )}
-              <div className="space-y-1">
+              <div className="space-y-0.5">
                 {group.items.map((item) => {
                   const Icon = item.icon;
                   return (
@@ -262,19 +311,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </aside>
 
-      {/* Main Content Frame */}
+      {/* Main Content Frame + Contextual Right Panel */}
       <div className={`transition-[padding] duration-200 ${sidebarCollapsed ? 'md:pl-[76px]' : 'md:pl-60'}`}>
-        {/* Top Utility Bar */}
         <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-primary)]/90 px-4 backdrop-blur-md md:px-6">
           <div className="flex items-center gap-2 md:hidden">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen((v) => !v)}
-              aria-label={mobileMenuOpen ? 'Close workspace menu' : 'Open workspace menu'}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]"
-            >
-              {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-            </button>
             <BrandLogo size={26} compact />
           </div>
 
@@ -285,7 +325,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           >
             <span className="flex items-center gap-2">
               <Search className="h-3.5 w-3.5" />
-              <span>Search chapters, tests, tasks, reports...</span>
+              <span>Search chapters, tests, tasks, Myno...</span>
             </span>
             <kbd className="rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono-num text-[10px]">
               Ctrl K
@@ -294,6 +334,22 @@ export function AppShell({ children }: { children: ReactNode }) {
 
           <div className="flex items-center gap-2">
             {renderSyncPill()}
+
+            <button
+              type="button"
+              onClick={() =>
+                setRightPanel(rightPanel ? null : 'quick_actions', `${mynoContext.pageLabel} · Quick Panel`)
+              }
+              title="Toggle contextual right panel"
+              aria-label="Toggle contextual right panel"
+              className={`hidden h-9 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-medium lg:inline-flex ${
+                rightPanel
+                  ? 'border-[var(--accent-electric)] bg-[var(--accent-soft)] text-[var(--accent-cyan)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)]'
+              }`}
+            >
+              <PanelRightOpen className="h-4 w-4" />
+            </button>
 
             <button
               type="button"
@@ -306,12 +362,18 @@ export function AppShell({ children }: { children: ReactNode }) {
 
             <button
               type="button"
-              onClick={() => setTheme(theme === 'dark' ? 'amoled' : theme === 'amoled' ? 'light' : 'dark')}
-              aria-label="Cycle theme (Dark / AMOLED / Light)"
+              onClick={() => setTheme(theme === 'dark' ? 'light' : theme === 'light' ? 'system' : 'dark')}
+              aria-label="Cycle theme (Dark / Light / System)"
               title={`Theme: ${theme}`}
               className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             >
-              {theme === 'light' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              {theme === 'light' ? (
+                <Sun className="h-4 w-4" />
+              ) : theme === 'system' ? (
+                <Monitor className="h-4 w-4" />
+              ) : (
+                <Moon className="h-4 w-4" />
+              )}
             </button>
 
             <div className="relative">
@@ -366,59 +428,148 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        {/* Mobile Full Navigation Drawer */}
-        {mobileMenuOpen && (
-          <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-sidebar)] px-4 py-4 md:hidden">
-            <div className="grid grid-cols-2 gap-2">
-              {NAV_GROUPS.flatMap((g) => g.items).map((item) => {
-                const Icon = item.icon;
-                return (
-                  <NavLink
-                    key={item.to}
-                    to={item.to}
-                    end={item.end}
-                    onClick={() => setMobileMenuOpen(false)}
-                    className={({ isActive }) =>
-                      `flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium ${
-                        isActive
-                          ? 'bg-[var(--accent-soft)] text-[var(--accent-cyan)]'
-                          : 'bg-[var(--bg-card)] text-[var(--text-secondary)]'
-                      }`
-                    }
-                  >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    <span>{item.label}</span>
-                  </NavLink>
-                );
-              })}
-            </div>
-            <button
-              type="button"
-              onClick={() => void handleLogout(false)}
-              className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 py-2 text-xs font-semibold text-rose-300"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              Sign out
-            </button>
-          </div>
-        )}
+        {/* Adaptive Workspace + Contextual Right Panel */}
+        <div className="mx-auto flex max-w-7xl gap-6 px-4 pb-36 pt-5 md:px-6 md:pb-28">
+          <main className="min-w-0 flex-1">{children}</main>
 
-        {/* Page Container */}
-        <main className="mx-auto max-w-7xl px-4 pb-36 pt-5 md:px-6 md:pb-28">{children}</main>
+          {rightPanel && (
+            <aside
+              aria-label="Contextual right panel"
+              className="hidden w-80 shrink-0 space-y-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 lg:block h-fit sticky top-20"
+            >
+              <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2.5">
+                <span className="flex items-center gap-2 text-xs font-bold text-[var(--text-primary)]">
+                  <MynoAiOrbitIcon size={18} />
+                  {rightPanelTitle}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setRightPanel(null)}
+                  aria-label="Close contextual panel"
+                  className="rounded p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="space-y-2.5 text-xs text-[var(--text-secondary)]">
+                <p>
+                  Active Module: <strong className="text-[var(--text-primary)]">{mynoContext.pageLabel}</strong>
+                </p>
+                {mynoContext.selectedSubject && (
+                  <p>
+                    Subject Focus: <strong>{mynoContext.selectedSubject}</strong>
+                  </p>
+                )}
+                <div className="space-y-1.5 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRightPanel(null);
+                      openMynoWithPrompt('mentor', `Give me 3 actionable recommendations for my ${mynoContext.pageLabel} workflow.`);
+                    }}
+                    className="w-full rounded-xl bg-[var(--accent)] px-3 py-2 font-semibold text-white hover:bg-[var(--accent-electric)]"
+                  >
+                    Ask Myno AI about {mynoContext.pageLabel}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/app/practice')}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-left hover:border-[var(--border-strong)]"
+                  >
+                    + Quick Log Practice
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/app/tests?new=1')}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-left hover:border-[var(--border-strong)]"
+                  >
+                    + Enter Mock Test
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/app/reports')}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-left hover:border-[var(--border-strong)]"
+                  >
+                    View Intelligence Reports
+                  </button>
+                </div>
+              </div>
+            </aside>
+          )}
+        </div>
       </div>
 
       {/* Persistent Spotify-like Bottom Focus Bar */}
       <FocusPlayerBar />
 
-      {/* Floating Contextual myno AI Widget */}
+      {/* Floating Contextual Myno AI Assistant */}
       <MynoAiWidget />
 
-      {/* Mobile Bottom Navigation */}
+      {/* Mobile "More" Full Navigation Drawer */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/60 backdrop-blur-sm md:hidden">
+          <div className="max-h-[82vh] overflow-y-auto rounded-t-3xl border-t border-[var(--border-strong)] bg-[var(--bg-sidebar)] p-5">
+            <div className="mb-4 flex items-center justify-between">
+              <BrandLogo size={26} compact />
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label="Close navigation menu"
+                className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--bg-card)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-4">
+              {NAV_GROUPS.map((g) => (
+                <div key={g.label}>
+                  <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    {g.label}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {g.items.map((item) => {
+                      const Icon = item.icon;
+                      return (
+                        <NavLink
+                          key={item.to}
+                          to={item.to}
+                          end={item.end}
+                          onClick={() => setMobileMenuOpen(false)}
+                          className={({ isActive }) =>
+                            `flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium ${
+                              isActive
+                                ? 'bg-[var(--accent-soft)] text-[var(--accent-cyan)]'
+                                : 'bg-[var(--bg-card)] text-[var(--text-secondary)]'
+                            }`
+                          }
+                        >
+                          <Icon className="h-4 w-4 shrink-0" />
+                          <span className="truncate">{item.label}</span>
+                        </NavLink>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleLogout(false)}
+              className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 py-2.5 text-xs font-semibold text-rose-300"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Sign out
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Hybrid Bottom Navigation: Dashboard, Syllabus, Planner, Analytics, More */}
       <nav
         aria-label="Mobile navigation"
         className="fixed bottom-0 left-0 right-0 z-30 flex h-16 items-center justify-around border-t border-[var(--border-subtle)] bg-[var(--bg-sidebar)]/95 backdrop-blur-md md:hidden"
       >
-        {MOBILE_TABS.map((t) => {
+        {MOBILE_BOTTOM_TABS.map((t) => {
           const Icon = t.icon;
           return (
             <NavLink
@@ -436,6 +587,14 @@ export function AppShell({ children }: { children: ReactNode }) {
             </NavLink>
           );
         })}
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen(true)}
+          className="flex flex-col items-center gap-0.5 px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)]"
+        >
+          <Menu className="h-5 w-5" />
+          <span>More</span>
+        </button>
       </nav>
 
       {/* Command Palette */}

@@ -8,11 +8,14 @@ import { db } from '../../lib/offline/db';
 import { mutateLocalAndEnqueue } from '../../lib/offline/syncEngine';
 import {
   computeChapterMastery,
+  computeFivePillarMastery,
   DEFAULT_MASTERY_WEIGHTS,
   type MasteryWeights,
 } from '../../lib/analytics/calculations';
 import { SYLLABUS_NOTICE, SYLLABUS_VERSION } from '../../data/jeeSyllabusCatalog';
-import type { ChapterProgress, ChapterStatus, Subject, SyllabusChapter } from '../../types/domain';
+import { trackProductEvent } from '../../services/analyticsTracker';
+import { useAppStore } from '../../stores/useAppStore';
+import type { ChapterProgress, ChapterStatus, ChemistryDivision, Subject, SyllabusChapter } from '../../types/domain';
 
 const SUBJECTS: Subject[] = ['Physics', 'Chemistry', 'Mathematics'];
 const SUB_COLORS: Record<Subject, string> = {
@@ -51,6 +54,7 @@ export function SyllabusPage() {
   const [searchParams] = useSearchParams();
 
   const [subjectFilter, setSubjectFilter] = useState<'All' | Subject>('All');
+  const [chemDivisionFilter, setChemDivisionFilter] = useState<'All' | Exclude<ChemistryDivision, 'General'>>('All');
   const [examFilter, setExamFilter] = useState<'all' | 'main' | 'advanced'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | ChapterStatus | 'weak'>('all');
   const [query, setQuery] = useState(searchParams.get('q') || '');
@@ -58,6 +62,7 @@ export function SyllabusPage() {
   const [weights, setWeights] = useState<MasteryWeights>(DEFAULT_MASTERY_WEIGHTS);
   const [showFormula, setShowFormula] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
+  const { setMynoContext } = useAppStore();
 
   const [newSubject, setNewSubject] = useState<Subject>('Physics');
   const [newName, setNewName] = useState('');
@@ -71,6 +76,14 @@ export function SyllabusPage() {
         : [],
     [user?.id],
   );
+  const progressHistoryRows = useLiveQuery(
+    async () =>
+      user
+        ? db.chapter_progress_history.where('user_id').equals(user.id).reverse().sortBy('created_at')
+        : [],
+    [user?.id],
+  );
+
   const progressRows = useLiveQuery(
     async () =>
       user
@@ -78,7 +91,6 @@ export function SyllabusPage() {
         : [],
     [user?.id],
   );
-
   const progressMap = useMemo(
     () => new Map((progressRows ?? []).map((p) => [p.chapter_id, p])),
     [progressRows],
@@ -115,9 +127,14 @@ export function SyllabusPage() {
     deleted_at: null,
   });
 
-  const saveProgress = async (chapterId: string, patch: Partial<ChapterProgress>) => {
+  const saveProgress = async (
+    chapterId: string,
+    patch: Partial<ChapterProgress>,
+    reason = 'Manual syllabus update',
+  ) => {
     if (!user) return;
     const base = progressMap.get(chapterId) ?? buildDefaultProgress(chapterId);
+    const prevScore = base.mastery_score ?? 0;
     const merged: ChapterProgress = {
       ...base,
       ...patch,
@@ -125,8 +142,17 @@ export function SyllabusPage() {
       updated_at: new Date().toISOString(),
     };
     const breakdown = computeChapterMastery(merged, weights);
+    const five = computeFivePillarMastery(merged);
     merged.mastery_score = breakdown.score;
     merged.status = breakdown.derivedStatus;
+    merged.theory_pct = five.theoryPct;
+    merged.practice_pct = five.practicePct;
+    merged.pyq_pct = five.pyqPct;
+    merged.revision_pct = five.revisionPct;
+    merged.test_perf_pct = five.testPerfPct;
+    merged.main_mastery_score = five.mainMastery;
+    merged.adv_mastery_score = five.advMastery;
+    merged.mastery_weights_version = five.weightsVersion;
 
     await mutateLocalAndEnqueue(
       user.id,
@@ -135,6 +161,18 @@ export function SyllabusPage() {
       'upsert',
       merged as unknown as Record<string, unknown>,
     );
+
+    await db.chapter_progress_history.put({
+      id: crypto.randomUUID(),
+      user_id: user.id,
+      chapter_id: chapterId,
+      source: 'manual',
+      reason,
+      previous_score: prevScore,
+      new_score: merged.mastery_score,
+      created_at: new Date().toISOString(),
+    });
+    trackProductEvent('syllabus_updated');
   };
 
   const enriched = useMemo(() => {
@@ -145,14 +183,34 @@ export function SyllabusPage() {
         const mastery = prog
           ? computeChapterMastery(prog, weights)
           : { score: 0, foundationsPct: 0, practicePct: 0, revisionsPct: 0, testingPct: 0, derivedStatus: 'not_started' as ChapterStatus };
-        return { ch, prog, mastery };
+        const fivePillar = computeFivePillarMastery(prog ?? {}, {
+          isMain: ch.is_main,
+          isAdvanced: ch.is_advanced,
+        });
+        return { ch, prog, mastery, fivePillar };
       });
   }, [chapters, progressMap, weights]);
+
+  const chemistryDivisions = useMemo(() => {
+    return (['Physical', 'Organic', 'Inorganic'] as const).map((div) => {
+      const items = enriched.filter(
+        (e) =>
+          e.ch.subject === 'Chemistry' &&
+          (e.ch.division === div || e.ch.unit_name.toLowerCase().includes(div.toLowerCase())),
+      );
+      const avg = items.length ? Math.round(items.reduce((a, e) => a + e.mastery.score, 0) / items.length) : 0;
+      return { div, count: items.length, avg };
+    });
+  }, [enriched]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return enriched.filter(({ ch, prog, mastery }) => {
       if (subjectFilter !== 'All' && ch.subject !== subjectFilter) return false;
+      if (subjectFilter === 'Chemistry' && chemDivisionFilter !== 'All') {
+        const div = ch.division || (ch.unit_name.includes('Physical') ? 'Physical' : ch.unit_name.includes('Organic') ? 'Organic' : 'Inorganic');
+        if (div !== chemDivisionFilter) return false;
+      }
       if (examFilter === 'main' && !ch.is_main) return false;
       if (examFilter === 'advanced' && !ch.is_advanced) return false;
       if (statusFilter === 'weak') {
@@ -167,7 +225,7 @@ export function SyllabusPage() {
       if (q && !`${ch.name} ${ch.unit_name} ${ch.topics.join(' ')}`.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [enriched, examFilter, query, statusFilter, subjectFilter]);
+  }, [chemDivisionFilter, enriched, examFilter, query, statusFilter, subjectFilter]);
 
   const subjectCards = useMemo(() => {
     return SUBJECTS.map((sub) => {
@@ -325,7 +383,11 @@ export function SyllabusPage() {
           <button
             key={s.sub}
             type="button"
-            onClick={() => setSubjectFilter(subjectFilter === s.sub ? 'All' : s.sub)}
+            onClick={() => {
+              const nextSub = subjectFilter === s.sub ? 'All' : s.sub;
+              setSubjectFilter(nextSub);
+              setMynoContext({ selectedSubject: nextSub === 'All' ? undefined : nextSub });
+            }}
             className={`rounded-2xl border p-4 text-left transition ${
               subjectFilter === s.sub
                 ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
@@ -346,6 +408,33 @@ export function SyllabusPage() {
             </div>
           </button>
         ))}
+      </div>
+
+      {/* Chemistry Physical / Organic / Inorganic Division Bar */}
+      <div className="grid gap-3 sm:grid-cols-3">
+        {chemistryDivisions.map((d) => {
+          const active = subjectFilter === 'Chemistry' && chemDivisionFilter === d.div;
+          return (
+            <button
+              key={d.div}
+              type="button"
+              onClick={() => {
+                setSubjectFilter('Chemistry');
+                setChemDivisionFilter(active ? 'All' : d.div);
+              }}
+              className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-xs transition ${
+                active
+                  ? 'border-[var(--chem)] bg-emerald-500/10 text-[var(--text-primary)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
+              }`}
+            >
+              <span>
+                <strong>{d.div} Chemistry</strong> ({d.count} ch)
+              </span>
+              <span className="font-mono-num font-bold text-[var(--chem)]">{d.avg}%</span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Filters & Search */}
@@ -414,10 +503,11 @@ export function SyllabusPage() {
         />
       ) : (
         <div className="space-y-2.5">
-          {filtered.map(({ ch, prog, mastery }) => {
+          {filtered.map(({ ch, prog, mastery, fivePillar }) => {
             const p = prog ?? buildDefaultProgress(ch.id);
             const isOpen = expandedId === ch.id;
             const st = STATUS_LABELS[mastery.derivedStatus];
+            const chHistory = (progressHistoryRows ?? []).filter((h) => h.chapter_id === ch.id).slice(0, 4);
 
             return (
               <Card key={ch.id} padding="p-4">
@@ -440,8 +530,12 @@ export function SyllabusPage() {
                       {ch.is_main && !ch.is_advanced && <Badge tone="accent">Main Only</Badge>}
                     </div>
                     <div className="mt-1 text-xs text-[var(--text-secondary)]">
-                      {ch.subject} · {ch.unit_name} · Weightage: {ch.weightage_tier}
-                      {p.accuracy_pct !== null ? ` · Acc ${p.accuracy_pct}%` : ''} · Conf {p.confidence}/5
+                      {ch.subject}
+                      {ch.subject === 'Chemistry' && ch.division && ch.division !== 'General' ? ` (${ch.division})` : ''} ·{' '}
+                      {ch.unit_name} · {ch.weightage_tier}
+                      {fivePillar.mainMastery !== null ? ` · Main ${fivePillar.mainMastery}%` : ''}
+                      {fivePillar.advMastery !== null ? ` · Adv ${fivePillar.advMastery}%` : ''}
+                      {fivePillar.testPerfPct === null ? ' · Test Perf: Unknown' : ` · Test ${fivePillar.testPerfPct}%`}
                     </div>
                   </div>
 
@@ -577,6 +671,22 @@ export function SyllabusPage() {
                         </select>
                       </label>
                     </div>
+
+                    {/* 5-Pillar Breakdown & Recent Audit Trail */}
+                    <div className="grid gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3 text-[11px] sm:grid-cols-5">
+                      <div>Theory: <strong>{fivePillar.theoryPct !== null ? `${fivePillar.theoryPct}%` : 'Unknown'}</strong></div>
+                      <div>Practice: <strong>{fivePillar.practicePct !== null ? `${fivePillar.practicePct}%` : 'Unknown'}</strong></div>
+                      <div>PYQs: <strong>{fivePillar.pyqPct !== null ? `${fivePillar.pyqPct}%` : 'Unknown'}</strong></div>
+                      <div>Revision: <strong>{fivePillar.revisionPct !== null ? `${fivePillar.revisionPct}%` : 'Unknown'}</strong></div>
+                      <div>Test Perf: <strong>{fivePillar.testPerfPct !== null ? `${fivePillar.testPerfPct}%` : 'Unknown'}</strong></div>
+                    </div>
+
+                    {chHistory.length > 0 && (
+                      <div className="text-[11px] text-[var(--text-muted)]">
+                        Recent updates:{' '}
+                        {chHistory.map((h) => `${h.reason} (${h.previous_score ?? 0}% -> ${h.new_score ?? 0}%)`).join(' · ')}
+                      </div>
+                    )}
 
                     {/* Topic-Level Checklist */}
                     {ch.topics.length > 0 && (

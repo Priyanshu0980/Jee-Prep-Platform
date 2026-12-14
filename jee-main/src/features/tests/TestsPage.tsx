@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BarChart3, Edit3, FileText, GitCompare, Plus, Trash2 } from 'lucide-react';
+import { BarChart3, Edit3, ExternalLink, FileText, GitCompare, Plus, Sparkles, Trash2, Upload } from 'lucide-react';
 import {
   Bar,
   BarChart,
@@ -18,6 +18,8 @@ import { useAuth } from '../../hooks/useAuth';
 import { db } from '../../lib/offline/db';
 import { mutateLocalAndEnqueue } from '../../lib/offline/syncEngine';
 import { computeTestAnalytics } from '../../lib/analytics/calculations';
+import { supabase } from '../../lib/supabase/client';
+import { trackProductEvent } from '../../services/analyticsTracker';
 import type {
   ChapterResultEntry,
   ExamType,
@@ -66,6 +68,13 @@ export function TestsPage() {
   const [sourceFilter, setSourceFilter] = useState<'All' | TestSource>('All');
   const [viewTab, setViewTab] = useState<'list' | 'compare'>('list');
   const [showForm, setShowForm] = useState(searchParams.get('new') === '1');
+  const [showImport, setShowImport] = useState(false);
+  const [importText, setImportText] = useState('');
+  const [importFileName, setImportFileName] = useState('');
+  const [importImageBase64, setImportImageBase64] = useState<string | null>(null);
+  const [importImageMime, setImportImageMime] = useState<string | null>(null);
+  const [importStatus, setImportStatus] = useState<string | null>(null);
+  const [importDuplicateWarn, setImportDuplicateWarn] = useState<string | null>(null);
   const [entryMode, setEntryMode] = useState<'quick' | 'detailed'>('quick');
   const [editingTestId, setEditingTestId] = useState<string | null>(null);
   const [selectedTestId, setSelectedTestId] = useState<string | null>(null);
@@ -331,8 +340,120 @@ export function TestsPage() {
     };
 
     await mutateLocalAndEnqueue(user.id, 'tests', id, 'upsert', row as unknown as Record<string, unknown>);
+    trackProductEvent('test_created', { exam_type: examType });
     setShowForm(false);
     resetForm();
+  };
+
+  const handleImportFileSelect = async (file: File | undefined) => {
+    if (!file || !user) return;
+    setImportFileName(file.name);
+    setImportStatus(null);
+    setImportDuplicateWarn(null);
+
+    if (file.type.startsWith('image/')) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const res = String(reader.result || '');
+        const [, b64] = res.split(',');
+        if (b64) {
+          setImportImageBase64(b64);
+          setImportImageMime(file.type);
+          setImportStatus(`Loaded screenshot (${file.name}). Click Extract Preview to run Myno AI extraction.`);
+        }
+      };
+      reader.readAsDataURL(file);
+    } else {
+      const text = await file.text();
+      setImportText(text.slice(0, 12000));
+      setImportImageBase64(null);
+      setImportStatus(`Loaded ${file.name}. Click Extract Preview to parse scores & detect duplicates.`);
+    }
+
+    // Upload private original attachment if online & Supabase connected
+    if (supabase && navigator.onLine) {
+      const path = `${user.id}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+      const up = await supabase.storage.from('test-reports').upload(path, file, { upsert: false });
+      if (!up.error) {
+        await supabase.from('test_attachments').insert({
+          user_id: user.id,
+          file_name: file.name,
+          mime_type: file.type || 'application/octet-stream',
+          file_size_bytes: file.size,
+          storage_path: path,
+          extraction_status: 'extracted',
+        });
+      }
+    }
+  };
+
+  const handleExtractImportPreview = async () => {
+    setImportStatus(null);
+    setImportDuplicateWarn(null);
+
+    // Deterministic CSV / text extraction fallback + Myno AI extraction when online & key configured
+    if (supabase && navigator.onLine && (importImageBase64 || importText.trim())) {
+      try {
+        const { data } = await supabase.auth.getSession();
+        const token = data.session?.access_token;
+        const base = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim().replace(/\/$/, '');
+        if (token && base) {
+          const res = await fetch(`${base}/functions/v1/ai-chat`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              mode: 'test_import_extract',
+              messages: [{ role: 'user', text: importText.trim() || `Extract test metrics from attached screenshot ${importFileName}` }],
+              contextSummary: `Known user tests count: ${tests?.length ?? 0}`,
+              allowedSections: ['tests'],
+              imageBase64: importImageBase64,
+              imageMimeType: importImageMime,
+              stream: false,
+            }),
+          });
+          const payload = await res.json().catch(() => ({}));
+          if (res.ok && payload.text) {
+            const parsed = JSON.parse(String(payload.text).replace(/^```json\s*/i, '').replace(/```$/i, '').trim());
+            if (parsed.name) setName(String(parsed.name));
+            if (parsed.source) setSource(parsed.source);
+            if (parsed.exam_type === 'JEE Main' || parsed.exam_type === 'JEE Advanced') setExamType(parsed.exam_type);
+            if (parsed.test_date) setTestDate(String(parsed.test_date));
+            if (parsed.max_marks) setMaxMarks(Number(parsed.max_marks));
+            if (parsed.marks_obtained !== null && parsed.marks_obtained !== undefined) setMarksObtained(String(parsed.marks_obtained));
+            if (parsed.user_percentile !== null && parsed.user_percentile !== undefined) setUserPercentile(String(parsed.user_percentile));
+            if (parsed.user_rank !== null && parsed.user_rank !== undefined) setUserRank(String(parsed.user_rank));
+            const dup = (tests ?? []).find(
+              (t) => t.name.toLowerCase() === String(parsed.name || '').toLowerCase() || (parsed.test_date && t.test_date === parsed.test_date && Math.abs((t.marks_obtained ?? -999) - Number(parsed.marks_obtained ?? 999)) < 1),
+            );
+            if (dup) {
+              setImportDuplicateWarn(`Possible duplicate detected: "${dup.name}" on ${dup.test_date}. Review before confirming.`);
+            }
+            setShowImport(false);
+            setShowForm(true);
+            return;
+          }
+        }
+      } catch {
+        // Fallback to local regex / CSV extraction below
+      }
+    }
+
+    // Local deterministic extraction from pasted text / CSV lines
+    const scoreMatch = importText.match(/(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/);
+    if (scoreMatch) {
+      setMarksObtained(scoreMatch[1]);
+      setMaxMarks(Number(scoreMatch[2]));
+    }
+    const percMatch = importText.match(/(\d{1,3}(?:\.\d+)?)\s*(?:%ile|percentile)/i);
+    if (percMatch) setUserPercentile(percMatch[1]);
+    if (importFileName) setName(importFileName.replace(/\.[^.]+$/, ''));
+
+    const dup = (tests ?? []).find((t) => t.test_date === testDate);
+    if (dup) {
+      setImportDuplicateWarn(`Note: You already have "${dup.name}" recorded on ${testDate}. Confirm whether this is a separate test.`);
+    }
+    setShowImport(false);
+    setShowForm(true);
   };
 
   const selectedEntry = enrichedTests.find((x) => x.test.id === selectedTestId) ?? null;
@@ -458,6 +579,24 @@ export function TestsPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <a
+            href="https://app.quizrr.in/v2/home"
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => trackProductEvent('quizrr_shortcut_clicked')}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] px-3.5 py-2 text-xs font-semibold text-[var(--accent-cyan)] hover:border-[var(--accent-electric)]"
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+            Open Quizrr
+          </a>
+          <button
+            type="button"
+            onClick={() => setShowImport((v) => !v)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2 text-xs font-medium hover:border-[var(--border-strong)]"
+          >
+            <Upload className="h-3.5 w-3.5" />
+            Import Report
+          </button>
           <button
             type="button"
             onClick={() => setViewTab(viewTab === 'list' ? 'compare' : 'list')}
@@ -479,6 +618,56 @@ export function TestsPage() {
           </button>
         </div>
       </div>
+
+      {/* Import Test Report Workflow (Upload -> Extract -> Duplicate Check -> Preview -> Confirm) */}
+      {showImport && (
+        <Card className="border-[var(--accent-electric)]/30 bg-[var(--bg-card)]">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="inline-flex items-center gap-2 font-display text-base font-bold">
+              <Sparkles className="h-4 w-4 text-[var(--accent-cyan)]" />
+              Import Mock Test Report (Screenshot / PDF / CSV / Excel Text)
+            </h2>
+            <button type="button" onClick={() => setShowImport(false)} className="text-xs text-[var(--text-muted)]">
+              Close
+            </button>
+          </div>
+          <p className="mt-1 text-xs text-[var(--text-secondary)]">
+            Workflow: 1. Upload or paste score summary → 2. Extract structured fields → 3. Duplicate check → 4. Edit preview &amp; confirm before saving.
+          </p>
+          <div className="mt-3 space-y-3">
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp,.pdf,.csv,.txt,.xlsx"
+              onChange={(e) => void handleImportFileSelect(e.target.files?.[0])}
+              className="block w-full text-xs text-[var(--text-secondary)]"
+            />
+            <textarea
+              rows={3}
+              value={importText}
+              onChange={(e) => setImportText(e.target.value)}
+              placeholder="Or paste raw test summary / CSV rows (e.g. Quizrr QFT-12, 218/300, 99.1 percentile)..."
+              className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-base)] p-3 text-xs"
+            />
+            {importStatus && <p className="text-xs text-[var(--accent-cyan)]">{importStatus}</p>}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => void handleExtractImportPreview()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                Extract Editable Preview
+              </button>
+            </div>
+          </div>
+        </Card>
+      )}
+
+      {importDuplicateWarn && (
+        <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
+          {importDuplicateWarn}
+        </div>
+      )}
 
       {/* Exam Switcher & Source Filter */}
       <div className="flex flex-wrap items-center justify-between gap-3">

@@ -24,11 +24,23 @@ In **Vercel Project Settings -> Environment Variables**, add:
 | --- | --- |
 | `VITE_SUPABASE_URL` | `https://<your-new-project-ref>.supabase.co` |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | `<your-new-supabase-publishable-key>` |
+| `VITE_SITE_URL` | `https://your-production-domain.vercel.app` |
 | `VITE_GOOGLE_OAUTH_ENABLED` | `true` (after Google OAuth setup) |
 | `VITE_GOOGLE_CALENDAR_ENABLED` | `false` (or `true` if Calendar OAuth configured) |
+| `VITE_INVITE_ONLY_ENABLED` | `true` (enforces invite gate + Owner provisioning) |
+| `VITE_POSTHOG_KEY` | Optional PostHog public project key (telemetry opt-in, replay off by default) |
+| `VITE_POSTHOG_HOST` | `https://us.i.posthog.com` (or `https://eu.i.posthog.com`) |
 | `VITE_APP_NAME` | `CanonEvent` |
 
-> Never put `AI_ENCRYPTION_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`, or OAuth client secrets in Vercel frontend environment variables. Those belong strictly in Supabase Edge Function secrets (`supabase secrets set`).
+> Never put `AI_ENCRYPTION_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`, `OWNER_EMAIL`, `GROQ_API_KEY`, `RESEND_API_KEY`, or OAuth client secrets in Vercel frontend environment variables. Those belong strictly in Supabase Edge Function secrets (`supabase secrets set`).
+
+### Required Supabase Edge Function Secrets
+Configure via `supabase secrets set` before invoking backend Edge Functions (`auth-access`, `ai-credentials`, `ai-chat`, `groq-insights`, `resend-email`, `calendar`, `account`):
+- `AI_ENCRYPTION_SECRET` (32+ byte secret for Gemini BYOK AES-GCM encryption)
+- `OWNER_EMAIL` (initial Owner Google email auto-provisioned on invite-only sign-in)
+- `GROQ_API_KEY` (Groq Insights Engine key)
+- `RESEND_API_KEY` & `RESEND_FROM_EMAIL` (Resend email notifications)
+- `GOOGLE_CALENDAR_CLIENT_ID` & `GOOGLE_CALENDAR_CLIENT_SECRET` (optional Calendar sync)
 
 ---
 

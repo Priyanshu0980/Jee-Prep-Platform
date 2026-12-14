@@ -1,16 +1,17 @@
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Plus, Target, Trash2 } from 'lucide-react';
+import { ExternalLink, Plus, Sparkles, Target, Trash2 } from 'lucide-react';
 import { Badge, Card, EmptyState, StatCard } from '../../components/ui/Card';
 import { useAuth } from '../../hooks/useAuth';
 import { db } from '../../lib/offline/db';
 import { mutateLocalAndEnqueue } from '../../lib/offline/syncEngine';
 import { computePracticeAccuracy } from '../../lib/analytics/calculations';
 import { practiceLogSchema } from '../../lib/validation/schemas';
+import { trackProductEvent } from '../../services/analyticsTracker';
 import type { PracticeLog, PracticeSource, Subject } from '../../types/domain';
 
 const SUBJECTS: Subject[] = ['Physics', 'Chemistry', 'Mathematics'];
-const SOURCES: PracticeSource[] = ['DPP', 'PYQ', 'Coaching Sheet', 'Module', 'Self-Practice', 'Online', 'Custom'];
+const SOURCES: PracticeSource[] = ['Marks App', 'Coaching', 'Books', 'DPP', 'PYQ', 'Coaching Sheet', 'Module', 'Self-Practice', 'Online', 'Custom'];
 
 export function PracticePage() {
   const { user } = useAuth();
@@ -20,7 +21,7 @@ export function PracticePage() {
   const [chapter, setChapter] = useState('');
   const [topic, setTopic] = useState('');
   const [practiceDate, setPracticeDate] = useState(today);
-  const [source, setSource] = useState<PracticeSource>('PYQ');
+  const [source, setSource] = useState<PracticeSource>('Marks App');
   const [relevance, setRelevance] = useState<'JEE Main' | 'JEE Advanced' | 'Both'>('JEE Main');
   const [difficulty, setDifficulty] = useState<'Easy' | 'Medium' | 'Hard' | 'Mixed'>('Medium');
   const [attempted, setAttempted] = useState(25);
@@ -29,6 +30,8 @@ export function PracticePage() {
   const [timeMin, setTimeMin] = useState(45);
   const [filterSub, setFilterSub] = useState<'All' | Subject>('All');
   const [error, setError] = useState<string | null>(null);
+  const [naturalCmd, setNaturalCmd] = useState('');
+  const [showDetailed, setShowDetailed] = useState(false);
 
   const logs = useLiveQuery(
     async () =>
@@ -117,20 +120,78 @@ export function PracticePage() {
       deleted_at: null,
     };
     await mutateLocalAndEnqueue(user.id, 'practice_logs', id, 'upsert', row as unknown as Record<string, unknown>);
+    trackProductEvent('practice_logged', { relevance });
     setChapter('');
     setTopic('');
+  };
+
+  const handleParseNaturalCommand = () => {
+    const raw = naturalCmd.trim();
+    if (!raw) return;
+    const subMatch = raw.match(/\b(Physics|Chemistry|Mathematics|Maths)\b/i);
+    if (subMatch) {
+      setSubject(/maths/i.test(subMatch[1]) ? 'Mathematics' : (subMatch[1].charAt(0).toUpperCase() + subMatch[1].slice(1).toLowerCase()) as Subject);
+    }
+    const chMatch = raw.match(/from\s+([A-Za-z0-9\s&-]{3,40})(?:\s+today|:|,)/i);
+    if (chMatch) setChapter(chMatch[1].trim());
+    const totMatch = raw.match(/(\d+)\s+(?:[A-Za-z]+\s+)?questions?/i);
+    const corMatch = raw.match(/(\d+)\s+correct/i);
+    const incMatch = raw.match(/(\d+)\s+incorrect/i);
+    if (totMatch) setAttempted(Number(totMatch[1]));
+    if (corMatch) setCorrect(Number(corMatch[1]));
+    if (incMatch) setIncorrect(Number(incMatch[1]));
+    setShowDetailed(true);
   };
 
   const visibleLogs = activeLogs.filter((l) => filterSub === 'All' || l.subject === filterSub);
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-bold">Practice Log</h1>
-        <p className="mt-1 text-sm text-[var(--text-secondary)]">
-          Quickly record DPP, PYQ, module, and coaching sheet sessions with deterministic accuracy tracking.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="font-display text-2xl font-bold">Practice Log</h1>
+          <p className="mt-1 text-sm text-[var(--text-secondary)]">
+            Track external question practice from Marks App, coaching sheets, DPPs, and books. CanonEvent never replaces your question bank.
+          </p>
+        </div>
+        <a
+          href="https://web.getmarks.app/"
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => trackProductEvent('marks_app_shortcut_clicked')}
+          className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-[var(--accent-electric)]"
+        >
+          <ExternalLink className="h-3.5 w-3.5" />
+          Open Marks App
+        </a>
       </div>
+
+      {/* Natural-Language Quick Command Extractor */}
+      <Card className="border-[var(--accent-electric)]/25 bg-[var(--accent-soft)]">
+        <div className="flex flex-wrap items-center gap-2">
+          <Sparkles className="h-4 w-4 shrink-0 text-[var(--accent-cyan)]" />
+          <input
+            value={naturalCmd}
+            onChange={(e) => setNaturalCmd(e.target.value)}
+            placeholder='Try: "I solved 60 Physics questions from Electrostatics today: 42 correct, 12 incorrect and 6 skipped"'
+            className="min-w-[240px] flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2 text-xs"
+          />
+          <button
+            type="button"
+            onClick={handleParseNaturalCommand}
+            className="rounded-xl bg-[var(--accent)] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[var(--accent-electric)]"
+          >
+            Extract &amp; Preview
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowDetailed((d) => !d)}
+            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2 text-xs font-medium"
+          >
+            {showDetailed ? 'Compact Form' : 'Expand Details'}
+          </button>
+        </div>
+      </Card>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard

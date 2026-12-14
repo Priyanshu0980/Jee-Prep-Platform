@@ -10,6 +10,7 @@ const SYNC_TABLES: SyncEntityTable[] = [
   'syllabus_chapters',
   'chapter_progress',
   'study_sessions',
+  'break_records',
   'daily_notes',
   'tasks',
   'tests',
@@ -20,7 +21,17 @@ const SYNC_TABLES: SyncEntityTable[] = [
   'sleep_logs',
   'revision_schedules',
   'report_cards',
+  'ai_memories',
 ];
+
+function resolveConflictTarget(table: SyncEntityTable, payload: Record<string, unknown>): string {
+  if (table === 'study_sessions' && payload.client_op_id) return 'user_id,client_op_id';
+  if (table === 'chapter_progress') return 'user_id,chapter_id';
+  if (table === 'daily_notes') return 'user_id,note_date';
+  if (table === 'sleep_logs') return 'user_id,sleep_date';
+  if (table === 'test_papers') return 'test_id,paper_number';
+  return 'id';
+}
 
 function getDexieTable(name: SyncEntityTable): Table<Record<string, unknown>, string> {
   return db[name] as unknown as Table<Record<string, unknown>, string>;
@@ -205,9 +216,7 @@ export async function syncOutbox(userId: string): Promise<{
         const { data: inserted, error: insErr } = await supabase
           .from(op.table)
           .upsert(cleanPayload, {
-            onConflict: op.table === 'study_sessions' && cleanPayload.client_op_id
-              ? 'user_id,client_op_id'
-              : 'id',
+            onConflict: resolveConflictTarget(op.table, cleanPayload),
           })
           .select()
           .single();

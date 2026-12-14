@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { LandingPage } from './LandingPage';
 
 describe('CanonEvent Public LandingPage', () => {
-  it('renders without authentication, contains zero Boards/II PUC wording, and shows the static preview + 11 FAQs', async () => {
+  it('renders Track. Analyse. Improve., Harsh demo preview, legal links, and zero Boards wording', async () => {
     const user = userEvent.setup();
     render(
       <MemoryRouter>
@@ -13,16 +13,16 @@ describe('CanonEvent Public LandingPage', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/Your JEE preparation\. One clear direction\./i);
-    expect(screen.getByText(/Illustrative product preview/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/Track\. Analyse\. Improve\./i);
+    expect(screen.getByText(/Demo Persona: Harsh/i)).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: /Continue with Google/i }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole('link', { name: /Privacy Policy/i })).toHaveAttribute('href', '/privacy');
+    expect(screen.getByRole('link', { name: /Terms of Service/i })).toHaveAttribute('href', '/terms');
 
-    // Ensure zero Boards or II PUC terminology anywhere
     expect(document.body.textContent).not.toMatch(/II PUC|KSEAB|Board exam|ApexJEE/i);
 
-    // Check FAQ accordion toggle works
-    const geminiFaq = screen.getByRole('button', { name: /Do I need my own Gemini key\?/i });
+    const geminiFaq = screen.getByRole('button', { name: /Do I need my own Gemini API key\?/i });
     await user.click(geminiFaq);
-    expect(screen.getByText(/encrypted server-side with AES-GCM/i)).toBeInTheDocument();
+    expect(screen.getByText(/encrypted server-side/i)).toBeInTheDocument();
   });
 });

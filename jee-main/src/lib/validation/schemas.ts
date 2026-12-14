@@ -15,7 +15,7 @@ export const practiceLogSchema = z.object({
   chapter_name: z.string().trim().min(1, 'Chapter is required').max(120),
   topic_name: z.string().trim().max(120).default(''),
   practice_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid date'),
-  source: z.enum(['DPP', 'PYQ', 'Coaching Sheet', 'Module', 'Self-Practice', 'Online', 'Custom']),
+  source: z.enum(['Marks App', 'Coaching', 'Books', 'DPP', 'PYQ', 'Coaching Sheet', 'Module', 'Self-Practice', 'Online', 'Custom']),
   relevance: z.enum(['JEE Main', 'JEE Advanced', 'Both']),
   difficulty: z.enum(['Easy', 'Medium', 'Hard', 'Mixed']),
   attempted: z.coerce.number().int().min(1, 'Attempted must be >= 1').max(1000),
@@ -79,5 +79,8 @@ export const backupEnvelopeSchema = z.object({
     sleep_logs: z.array(z.record(z.unknown())).default([]),
     revision_schedules: z.array(z.record(z.unknown())).optional().default([]),
     report_cards: z.array(z.record(z.unknown())).optional().default([]),
+    break_records: z.array(z.record(z.unknown())).optional().default([]),
+    chapter_progress_history: z.array(z.record(z.unknown())).optional().default([]),
+    ai_memories: z.array(z.record(z.unknown())).optional().default([]),
   }),
 });

@@ -9,10 +9,19 @@ enabled = true
 site_url = "http://localhost:5173"
 additional_redirect_urls = ["https://localhost:5173", "http://127.0.0.1:5173"]
 
+[functions.auth-access]
+verify_jwt = true
+
 [functions.ai-credentials]
 verify_jwt = true
 
 [functions.ai-chat]
+verify_jwt = true
+
+[functions.groq-insights]
+verify_jwt = true
+
+[functions.resend-email]
 verify_jwt = true
 
 [functions.calendar]

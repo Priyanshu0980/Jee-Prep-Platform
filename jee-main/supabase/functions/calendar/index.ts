@@ -49,10 +49,18 @@ serve(async (req: Request) => {
         .eq('user_id', user.id)
         .maybeSingle();
 
+      const { data: links } = await adminClient
+        .from('calendar_event_links')
+        .select('local_entity_type, local_entity_id, google_event_id, status, last_synced_at, cancelled_at, last_error')
+        .eq('user_id', user.id)
+        .order('last_synced_at', { ascending: false })
+        .limit(30);
+
       return jsonResponse({
         providerConfigured: config.configured,
         connected: Boolean(conn),
         connection: conn ?? null,
+        syncHistory: links ?? [],
       });
     }
 
@@ -195,14 +203,29 @@ serve(async (req: Request) => {
           .eq('local_entity_id', entityId)
           .maybeSingle();
 
-        if (ev.deleted && existingLink?.google_event_id) {
-          await fetch(
+        if ((ev.deleted || ev.cancelled) && existingLink?.google_event_id) {
+          // Try marking event cancelled in Google Calendar (Google removes cancelled from primary view or rejects PATCH depending on event type; delete if PATCH fails and preserve internal cancellation history in CanonEvent)
+          const cancelRes = await fetch(
             `https://www.googleapis.com/calendar/v3/calendars/${calendarId}/events/${encodeURIComponent(existingLink.google_event_id)}`,
-            { method: 'DELETE', headers: { Authorization: `Bearer ${accessToken}` } },
+            {
+              method: 'PATCH',
+              headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ status: 'cancelled' }),
+            },
           );
+          if (!cancelRes.ok && cancelRes.status !== 404 && cancelRes.status !== 410) {
+            await fetch(
+              `https://www.googleapis.com/calendar/v3/calendars/${calendarId}/events/${encodeURIComponent(existingLink.google_event_id)}`,
+              { method: 'DELETE', headers: { Authorization: `Bearer ${accessToken}` } },
+            );
+          }
           await adminClient
             .from('calendar_event_links')
-            .delete()
+            .update({
+              status: 'cancelled',
+              cancelled_at: new Date().toISOString(),
+              last_synced_at: new Date().toISOString(),
+            })
             .eq('user_id', user.id)
             .eq('local_entity_type', entityType)
             .eq('local_entity_id', entityId);
@@ -211,8 +234,8 @@ serve(async (req: Request) => {
         }
 
         const gEvent = {
-          summary: String(ev.title || 'JEE 2028 Study Block').slice(0, 200),
-          description: String(ev.description || 'Synced from JEE 2028 Tracker').slice(0, 1000),
+          summary: String(ev.title || 'CanonEvent Study Block').slice(0, 200),
+          description: String(ev.description || 'One-way sync from CanonEvent (JEE 2028)').slice(0, 1000),
           start: ev.allDay ? { date: ev.date } : { dateTime: ev.startIso, timeZone: ev.timezone || 'Asia/Kolkata' },
           end: ev.allDay ? { date: ev.endDate || ev.date } : { dateTime: ev.endIso, timeZone: ev.timezone || 'Asia/Kolkata' },
         };

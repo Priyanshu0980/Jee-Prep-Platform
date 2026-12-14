@@ -127,6 +127,110 @@ export function computeChapterMastery(
   };
 }
 
+export interface FivePillarBreakdown {
+  combinedScore: number;
+  mainMastery: number | null;
+  advMastery: number | null;
+  theoryPct: number | null;
+  practicePct: number | null;
+  pyqPct: number | null;
+  revisionPct: number | null;
+  testPerfPct: number | null;
+  weightsVersion: string;
+}
+
+/**
+ * Computes CanonEvent 5-component mastery (Theory, Practice, PYQs, Revision, Test Performance)
+ * distinguishing unknown (`null`) from explicit zero progress, and separating Main vs Advanced mastery.
+ */
+export function computeFivePillarMastery(
+  p: Partial<ChapterProgress>,
+  opts: { isMain?: boolean; isAdvanced?: boolean } = { isMain: true, isAdvanced: true },
+): FivePillarBreakdown {
+  const foundationsDone = [p.theory_done, p.lectures_done, p.notes_done, p.examples_done].filter(Boolean).length;
+  const theoryPct =
+    p.theory_pct !== undefined && p.theory_pct !== null
+      ? p.theory_pct
+      : foundationsDone > 0
+        ? Math.round((foundationsDone / 4) * 100)
+        : null;
+
+  const practiceDone = [p.practice_done, p.dpp_done, p.main_practice_done, p.adv_practice_done].filter(Boolean).length;
+  const practicePct =
+    p.practice_pct !== undefined && p.practice_pct !== null
+      ? p.practice_pct
+      : practiceDone > 0
+        ? Math.round((practiceDone / 4) * 100)
+        : null;
+
+  const pyqDone = [p.pyq_done, p.main_pyq_done, p.adv_pyq_done].filter(Boolean).length;
+  const pyqPct =
+    p.pyq_pct !== undefined && p.pyq_pct !== null
+      ? p.pyq_pct
+      : pyqDone > 0
+        ? Math.round((pyqDone / 3) * 100)
+        : p.pyq_done
+          ? 100
+          : null;
+
+  const revDone = [p.rev1_done, p.rev2_done, p.rev3_done].filter(Boolean).length;
+  const revisionPct =
+    p.revision_pct !== undefined && p.revision_pct !== null
+      ? p.revision_pct
+      : revDone > 0
+        ? Math.round((revDone / 3) * 100)
+        : null;
+
+  const testPerfPct =
+    p.test_perf_pct !== undefined && p.test_perf_pct !== null
+      ? p.test_perf_pct
+      : p.accuracy_pct !== null && p.accuracy_pct !== undefined
+        ? Math.round(p.accuracy_pct)
+        : (p.chapter_tests_done ?? 0) > 0 && (p.chapter_tests_total ?? 0) > 0
+          ? Math.round(Math.min(100, ((p.chapter_tests_done ?? 0) / (p.chapter_tests_total ?? 1)) * 100))
+          : null;
+
+  const combinedScore = Math.round(
+    (theoryPct ?? 0) * 0.2 +
+      (practicePct ?? 0) * 0.25 +
+      (pyqPct ?? 0) * 0.2 +
+      (revisionPct ?? 0) * 0.15 +
+      (testPerfPct ?? 0) * 0.2,
+  );
+
+  const mainMastery =
+    opts.isMain === false
+      ? null
+      : Math.round(
+          (theoryPct ?? 0) * 0.25 +
+            (p.main_practice_done ? 100 : practicePct ?? 0) * 0.3 +
+            (p.main_pyq_done || p.pyq_done ? 100 : pyqPct ?? 0) * 0.25 +
+            (revisionPct ?? 0) * 0.2,
+        );
+
+  const advMastery =
+    opts.isAdvanced === false
+      ? null
+      : Math.round(
+          (theoryPct ?? 0) * 0.2 +
+            (p.adv_practice_done ? 100 : practicePct ?? 0) * 0.3 +
+            (p.adv_pyq_done || p.pyq_done ? 100 : pyqPct ?? 0) * 0.3 +
+            (testPerfPct ?? 0) * 0.2,
+        );
+
+  return {
+    combinedScore,
+    mainMastery,
+    advMastery,
+    theoryPct,
+    practicePct,
+    pyqPct,
+    revisionPct,
+    testPerfPct,
+    weightsVersion: p.mastery_weights_version || 'ce-weights-v1',
+  };
+}
+
 export interface ComputedTestAnalytics {
   totalMarksObtained: number | null;
   totalMaxMarks: number;

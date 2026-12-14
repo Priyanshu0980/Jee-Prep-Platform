@@ -1,4 +1,4 @@
-# CanonEvent — Make every effort count.
+# CanonEvent — Track. Analyse. Improve.
 
 **CanonEvent** is a dark-first, offline-first **JEE Main & JEE Advanced 2028** preparation and performance-tracking workspace built with React, TypeScript, Vite, Tailwind CSS, IndexedDB (Dexie), and Supabase.
 
@@ -9,25 +9,29 @@
 ## Core Architecture & Modules
 
 ### Public Experience
-- **Landing Page (`/`)**: Public product showcase with Hero, alternating editorial Feature Showcase, viewport-animated scope metrics, a static **Illustrative product preview**, How It Works, Benefits, 11 FAQs, CTA, and Footer.
-- **Google-Only Authentication (`/auth`, `/auth/callback`)**: Clean Supabase PKCE Google OAuth sign-in (`openid email profile`). Google Calendar remains disconnected unless explicitly authorized in Settings.
+- **Landing Page (`/`)**: Public product showcase with Hero, alternating editorial Feature Showcase, viewport-animated scope metrics, a static **Illustrative product preview** featuring demonstration persona **Harsh** (strictly isolated from live accounts), How It Works, Benefits, 11 FAQs, CTA, and Footer linking to `/privacy` and `/terms`.
+- **Google-Only Authentication (`/auth`, `/auth/callback`, `/invite-required`)**: Clean Supabase PKCE Google OAuth sign-in (`openid email profile`) with invite-only access gate + Owner auto-provisioning (`auth-access`). Google Calendar remains disconnected unless explicitly authorized in Settings.
+- **Legal Pages (`/privacy`, `/terms`)**: India-framework Privacy Policy & Terms of Service with clear `[OPERATOR_*]` placeholders for deployment ownership details.
 
 ### Authenticated Workspace (`/app`)
-1. **Overview (`/app`)**: Greeting, JEE 2028 countdown, daily study goal, syllabus mastery, upcoming/latest mock score, 7-day trend, priority tasks, spaced revisions due, and contextual `myno AI` insights.
+1. **Overview (`/app`)**: 3-question command centre (*Where am I? What should I do today? How am I progressing?*), daily goals, syllabus mastery, upcoming/latest mock score, contextual Groq Insights card, and quick actions.
 2. **Today (`/app/today`)**: Dedicated daily execution hub combining focus goal ring, persistent timer controls, today's tasks, due revisions/mistakes, daily notes, and rest-day toggle.
-3. **Syllabus (`/app/syllabus`)**: Versioned JEE Main & Advanced Physics, Chemistry, and Mathematics chapter catalog with transparent multi-component mastery scoring (never marked mastered by theory alone).
-4. **Tests (`/app/tests`)**: Manual entry & analytics for Mathongo Quizrr, offline coaching, and custom tests—supporting Quick Entry, Detailed Analysis, drafts, JEE Main, and JEE Advanced Paper 1 / Paper 2 / Combined comparisons.
-5. **Practice (`/app/practice`)**: Fast logging for DPPs, PYQs, modules, and coaching sheets with accuracy, difficulty, and Main/Advanced tagging.
-6. **Planner (`/app/planner`)**: Time-blocked daily & weekly planner, recurring tasks, and optional explicit Google Calendar synchronization.
-7. **Backlogs (`/app/backlogs`)**: Explainable deterministic priority scoring across weightage, prerequisite impact, overdue days, confidence gap, and estimated effort.
-8. **Mistakes (`/app/mistakes`)**: Categorized mistake notebook (Conceptual, Calculation, Formula, etc.) with spaced reattempt scheduling (`needs_review`, `reviewed`, `reattempted_ok`, `reattempted_fail`).
-9. **Analytics (`/app/analytics`)**: Deterministic study, test, practice, and GitHub-style consistency heatmap visualizations.
-10. **Reports (`/app/reports`)**: **Weekly, Monthly, and Overall Report Cards** separating Direct Measured Data, Deterministic Calculated Metrics, and structured `myno AI` commentary saved offline & in PostgreSQL.
-11. **Settings (`/app/settings`)**: Minimal 6-tab settings for Account (Google profile, logout, deletion), Appearance (Dark / AMOLED / Light), Study Preferences, `myno AI` (personal Gemini BYOK), Google Calendar, and Data/Export/Restore/Sync.
+3. **Syllabus (`/app/syllabus`)**: Versioned JEE Main & Advanced Physics, Chemistry (Physical / Organic / Inorganic divisions + combined dashboard), and Mathematics chapter catalog with 5-component weighted mastery scoring (`Theory`, `Practice`, `PYQs`, `Revision`, `Test Performance`), distinguishing unknown (`null`) vs zero, and audit logging (`chapter_progress_history`).
+4. **Focus Timer (`/app/focus`)**: Pomodoro / Custom / Stopwatch modes with wall-clock persistence, >15m inactivity confirmation prompt, separate `break_records` tracking, muted-by-default chimes, distraction counter, and post-session Review modal.
+5. **Tests (`/app/tests`)**: Prominent Quizrr shortcut + manual entry, screenshot/PDF/CSV/Excel report importer with editable preview & duplicate detection, Quick/Detailed Analysis, drafts, JEE Main, and JEE Advanced Paper 1 / Paper 2 / Combined comparisons.
+6. **Practice (`/app/practice`)**: Prominent Marks App shortcut + fast form & natural-language command logging for Marks App, Coaching, Books, DPPs, and PYQs with accuracy, difficulty, and Main/Advanced tagging.
+7. **Planner (`/app/planner`)** & **Calendar (`/app/calendar`)**: Day / Week (default) / Month views, missed-task rescheduler, recurring tasks, and dedicated Calendar page with one-way `CanonEvent -> Google Calendar` sync + cancellation status.
+8. **Backlogs (`/app/backlogs`)**: Explainable deterministic priority scoring across weightage, prerequisite impact, overdue days, confidence gap, and estimated effort.
+9. **Mistakes (`/app/mistakes`)**: Categorized mistake notebook with recurring pattern alerts, `mistake_correction_history`, and spaced reattempt resolution workflow.
+10. **Analytics (`/app/analytics`)**: Deterministic study, test, practice, and GitHub-style consistency heatmap visualizations.
+11. **Reports (`/app/reports`)**: Weekly, Monthly, Overall, and Custom Date-Range reports with Editorial PDF & Compact Analytical PDF print/exports + Groq AI narrative commentary.
+12. **Myno AI (`/app/myno`)**: Dedicated AI workspace + floating assistant with editable hybrid memory, multi-turn chat, natural-language action parsing, and auditable action history with Undo.
+13. **Shared Workspace (`/app/workspace`)**: Private shared preparation rooms with workspace tasks, goals, chat, files, and member invitations.
+14. **Profile (`/app/profile`)** & **Settings (`/app/settings`)**: Appearance (Dark / Light / System), Study Preferences, `myno AI` (personal Gemini BYOK), Integrations & Consents (Google Calendar, Resend Email opt-in, PostHog telemetry opt-in), Notifications & Quiet Hours, Security (TOTP MFA + recovery codes), and Data/Backup/Restore/Sync.
 
-### Persistent Cross-Page Tools
-- **Focus Player Bar**: Spotify-inspired bottom bar using wall-clock timestamps across navigation, tab inactivity, and browser refreshes.
-- **myno AI Floating Assistant**: Contextual bottom-right popup (mobile bottom sheet) aware of your active route and focused subject/chapter, powered strictly by your own server-encrypted Gemini API key.
+### Supabase Migrations & Edge Functions
+- **SQL Migrations (`supabase/migrations/`)**: `202612130001_initial_jee2028_schema.sql`, `202612130002_canonevent_v2_schema.sql`, `202612130003_security_hardening_and_triggers.sql`, and `202612140002_canonevent_complete_platform.sql`.
+- **Edge Functions (`supabase/functions/`)**: `auth-access`, `ai-credentials`, `ai-chat`, `groq-insights`, `resend-email`, `calendar`, and `account` (all JWT-verified).
 
 ---
 

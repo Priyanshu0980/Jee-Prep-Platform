@@ -10,7 +10,9 @@ type AiMode =
   | 'doubt'
   | 'weekly_report'
   | 'monthly_report'
-  | 'overall_report';
+  | 'overall_report'
+  | 'action_parse'
+  | 'test_import_extract';
 
 const VALID_MODES = new Set<AiMode>([
   'mentor',
@@ -20,6 +22,8 @@ const VALID_MODES = new Set<AiMode>([
   'weekly_report',
   'monthly_report',
   'overall_report',
+  'action_parse',
+  'test_import_extract',
 ]);
 const FALLBACK_MODELS = [
   'gemini-4-hydrogen',
@@ -54,6 +58,10 @@ function buildSystemInstruction(mode: AiMode, contextSummary: string, allowedSec
       'You are myno AI generating a structured Monthly Report Card commentary for CanonEvent. Interpret the deterministic monthly preparation summary and month-over-month deltas. Return concise JSON with keys: bestAchievement, strongestSubject, weakestSubject, weakestChapters (string[]), mostImportantIssue, consistencyAssessment, recommendations (string[3]), nextPeriodStrategy (string[3]).',
     overall_report:
       'You are myno AI generating an Overall Long-Term Preparation Assessment for CanonEvent. Never invent rank predictions or guarantee exam scores. Interpret only verified long-term trends. Return concise JSON with keys: bestAchievement, strongestSubject, weakestSubject, weakestChapters (string[]), mostImportantIssue, consistencyAssessment, recommendations (string[3]), strategicOutlook (string[3]).',
+    action_parse:
+      'You are Myno AI Command Parser for CanonEvent. Extract structured intent from the user command. Return strict JSON with keys: action ("log_study" | "log_practice" | "mark_syllabus" | "add_task" | "reschedule_missed" | "change_target" | "schedule_revision" | "undo_last" | "chat_only"), requiresConfirmation (boolean — true for target changes, bulk reschedules, deletions, or security changes), summary (string), payload (object with extracted validated fields like subject, chapter, durationMinutes, attempted, correct, incorrect, skipped, title, priority, hours, date).',
+    test_import_extract:
+      'You are Myno AI Test Report Extractor for CanonEvent. Extract available mock test metrics from the supplied screenshot, PDF text, or CSV snippet WITHOUT inventing missing values (use null for unknown fields). Return strict JSON with keys: name (string), source ("Quizrr"|"Offline Coaching"|"Other Test Series"|"Custom"), exam_type ("JEE Main"|"JEE Advanced"), test_date (YYYY-MM-DD or null), max_marks (number or null), marks_obtained (number or null), user_percentile (number or null), user_rank (number or null), subject_results ({Physics?,Chemistry?,Mathematics?}: {marks,correct,incorrect,unattempted}), warnings (string[]).',
   };
 
   return [
@@ -154,11 +162,16 @@ serve(async (req: Request) => {
     const apiKey = await decryptSecret(cred.encrypted_api_key, cred.iv);
     const preferredModel = cred.selected_model || 'gemini-4-hydrogen';
     const candidateModels = [preferredModel, ...FALLBACK_MODELS.filter((m) => m !== preferredModel)];
-    const isReportMode = mode === 'weekly_report' || mode === 'monthly_report' || mode === 'overall_report';
+    const isReportMode =
+      mode === 'weekly_report' ||
+      mode === 'monthly_report' ||
+      mode === 'overall_report' ||
+      mode === 'action_parse' ||
+      mode === 'test_import_extract';
 
     const contents = messages.map((m: { role?: string; text?: string }, idx: number) => {
       const parts: Array<Record<string, unknown>> = [{ text: String(m.text ?? '').slice(0, 6000) }];
-      if (idx === messages.length - 1 && m.role === 'user' && imageBase64 && mode === 'doubt') {
+      if (idx === messages.length - 1 && m.role === 'user' && imageBase64 && (mode === 'doubt' || mode === 'test_import_extract')) {
         parts.push({
           inlineData: {
             mimeType: imageMimeType,

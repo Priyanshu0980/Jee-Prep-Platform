@@ -17,6 +17,8 @@ const EXPORT_TABLES: Array<Exclude<SyncEntityTable, 'profiles'>> = [
   'sleep_logs',
   'revision_schedules',
   'report_cards',
+  'break_records',
+  'ai_memories',
 ];
 
 /**

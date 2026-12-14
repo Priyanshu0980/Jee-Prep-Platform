@@ -11,10 +11,11 @@ import {
   Clock,
   FileBarChart2,
   Layers,
+  Lock,
   Menu,
   NotebookPen,
   Sparkles,
-  WifiOff,
+  Users,
   X,
 } from 'lucide-react';
 import { BrandLogo, MynoAiOrbitIcon } from '../../components/ui/BrandLogo';
@@ -30,7 +31,7 @@ function AnimatedCounter({ target, suffix = '' }: { target: number; suffix?: str
     if (!inView) return;
     let raf = 0;
     const start = performance.now();
-    const duration = 750;
+    const duration = 700;
     const step = (now: number) => {
       const progress = Math.min(1, (now - start) / duration);
       const eased = 1 - Math.pow(1 - progress, 3);
@@ -52,60 +53,48 @@ function AnimatedCounter({ target, suffix = '' }: { target: number; suffix?: str
 }
 
 const BENEFITS = [
-  'Know exactly where you stand across Main and Advanced targets.',
-  'Identify weak chapters through weighted mastery rather than guesswork.',
-  'Understand mock-test performance without mixing incompatible marking schemes.',
-  'Stop losing track of Revision 1, 2, 3 and spaced mistake reattempts.',
-  'Measure daily study consistency with timestamp-backed focus tracking.',
-  'Organize lecture, DPP, and sheet backlogs with transparent priority rules.',
-  'Generate structured Weekly, Monthly, and Overall Report Cards.',
-  'Receive evidence-based recommendations from myno AI using your own key.',
+  'Track Main and Advanced mastery separately without duplicating shared theory chapters.',
+  'Organize Chemistry across Physical, Organic, and Inorganic dashboards automatically.',
+  'Log Quizrr mocks & Marks App practice without mixing CanonEvent with an exam engine.',
+  'Detect recurring mistakes cleanly — marked resolved only after recorded correction attempts.',
+  'Use natural-language commands with Myno AI (e.g. logging study hours or practice counts).',
+  'Receive privacy-filtered Groq analytical insight cards paired with PDF intelligence reports.',
+  'Push scheduled tasks, tests, and revision blocks one-way to Google Calendar.',
+  'Collaborate in optional invite-only Shared Workspaces while keeping personal data private.',
 ];
 
 const FAQ_ITEMS = [
   {
     q: 'What is CanonEvent?',
-    a: 'CanonEvent is a unified JEE Main 2028 and JEE Advanced 2028 preparation operating system designed to combine syllabus tracking, mock test analytics, study focus timers, mistake notebooks, smart planning, report cards, and myno AI in one place.',
+    a: 'CanonEvent is a JEE Main & JEE Advanced preparation tracker, analytics platform, and management command centre. You continue practicing on Marks App or taking mocks on Quizrr/coaching platforms, and track everything cleanly inside CanonEvent.',
   },
   {
-    q: 'Is it built for JEE Main and Advanced?',
-    a: 'Yes. Every syllabus chapter supports JEE Main and JEE Advanced filters separately, and the mock test module handles both JEE Main patterns and JEE Advanced Paper 1, Paper 2, and combined analyses.',
+    q: 'Who can sign up right now?',
+    a: 'CanonEvent launches in private, invite-only beta for an initial cohort. The Owner is provisioned cleanly first, and additional members join via invitation grants.',
   },
   {
-    q: 'Is it designed for droppers?',
-    a: 'Yes. Droppers are the primary workflow focus—covering full-year backlog triage, multi-cycle revisions, Quizrr and offline coaching mock tracking, and 10+ hour daily focus routines.',
+    q: 'Is CanonEvent a question bank or online test platform?',
+    a: 'No. CanonEvent never replaces Marks App or Quizrr — instead it provides direct shortcuts to both and helps you import, organize, and diagnose your real preparation history.',
   },
   {
-    q: 'How do I track Quizrr tests?',
-    a: 'Use the Tests module to log Mathongo Quizrr tests via Quick Entry (headline marks, accuracy, date) or Detailed Analysis (subject marks, correct/incorrect/unattempted counts, and chapter-level performance) plus draft saving.',
+    q: 'How do Myno AI and Groq work together?',
+    a: 'Myno AI uses your personal server-encrypted Gemini API key as an auditable assistant (floating bar + dedicated workspace) with undoable actions and memory. Groq powers a separate Insights Engine interpreting only privacy-filtered quantitative metrics.',
   },
   {
-    q: 'Can I manually add offline coaching tests?',
-    a: 'Yes. Select Offline Coaching or Custom as the test source, configure your exact marking scheme (+4/-1, partial marking, or custom max marks), and record full subject and chapter breakdowns.',
+    q: 'Do I need my own Gemini API key?',
+    a: 'Yes for Myno AI. Each student saves their own Gemini API key over HTTPS; it is encrypted server-side and never exposed to frontend storage or other users.',
   },
   {
-    q: 'How does Myno AI work?',
-    a: 'myno AI runs as a contextual floating assistant inside CanonEvent and powers Weekly, Monthly, and Overall Report Cards. It reads only the verified tracker sections you authorize and never invents scores or mutates records silently.',
+    q: 'Does Google Sign-In grant Google Calendar access?',
+    a: 'No. Google Sign-In only requests basic profile identity (name, email, picture). Google Calendar is an optional separate one-way sync (CanonEvent -> Google Calendar) connected manually in Settings.',
   },
   {
-    q: 'Do I need my own Gemini key?',
-    a: 'Yes. Each student connects their own personal Gemini API key in Settings. Your key is sent over HTTPS, encrypted server-side with AES-GCM, and never exposed in browser storage or shared with other users. Core tracking works even without AI configured.',
+    q: 'How are Shared Workspaces kept private?',
+    a: 'Every user owns a private personal workspace isolated by PostgreSQL Row Level Security. Only explicitly shared workspace tasks, goals, files, and discussions appear inside a Shared Workspace.',
   },
   {
-    q: 'Can the application work offline?',
-    a: 'Yes. CanonEvent stores active workspace records locally in IndexedDB and queues offline edits in a deterministic outbox with conflict version tracking, syncing automatically when your connection returns.',
-  },
-  {
-    q: 'Is my data private?',
-    a: 'Yes. Every Supabase table enforces strict PostgreSQL Row Level Security scoped to auth.uid(), and local IndexedDB data is cleared cleanly on sign-out when synced so no subsequent user sees your preparation data.',
-  },
-  {
-    q: 'Does Google login give Calendar access?',
-    a: 'No. Signing in with Google only requests basic identity profile and email scopes. Google Calendar stays completely disconnected until you explicitly authorize Calendar permissions separately in Settings.',
-  },
-  {
-    q: 'Is the platform free?',
-    a: 'CanonEvent is open for self-hosting and individual preparation on your own Supabase/Vercel setup with no platform subscription. If you enable myno AI, your usage bills directly against your own Google Gemini API key.',
+    q: 'Does CanonEvent guarantee a JEE rank or percentile?',
+    a: 'No. CanonEvent only displays recorded scores, actual percentiles you supply, or clearly labelled analytical estimates when data supports them — never fabricated predictions.',
   },
 ];
 
@@ -115,7 +104,7 @@ export function LandingPage() {
 
   return (
     <div className="min-h-screen bg-[var(--bg-primary)] text-[var(--text-primary)]">
-      {/* 6.1 Navigation / Header */}
+      {/* Header */}
       <header className="sticky top-0 z-40 border-b border-[var(--border-subtle)] bg-[var(--glass-bg)] backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
           <Link to="/" className="shrink-0">
@@ -128,7 +117,7 @@ export function LandingPage() {
               Features
             </a>
             <a href="#preview" className="transition-colors hover:text-[var(--text-primary)]">
-              Product preview
+              Harsh Demo Preview
             </a>
             <a href="#how-it-works" className="transition-colors hover:text-[var(--text-primary)]">
               How it works
@@ -162,13 +151,12 @@ export function LandingPage() {
           </div>
         </div>
 
-        {/* Mobile Drawer */}
         {mobileMenuOpen && (
           <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-4 py-4 lg:hidden">
             <nav className="flex flex-col gap-3 text-sm font-medium text-[var(--text-secondary)]" aria-label="Mobile">
               {[
                 { href: '#features', label: 'Features' },
-                { href: '#preview', label: 'Product preview' },
+                { href: '#preview', label: 'Harsh Demo Preview' },
                 { href: '#how-it-works', label: 'How it works' },
                 { href: '#benefits', label: 'Benefits' },
                 { href: '#faq', label: 'FAQ' },
@@ -196,7 +184,7 @@ export function LandingPage() {
       </header>
 
       <main>
-        {/* SECTION 1: Hero */}
+        {/* 1. HERO */}
         <section className="ce-hero-grid relative overflow-hidden border-b border-[var(--border-subtle)]">
           <div
             className="pointer-events-none absolute -top-24 left-1/2 h-[480px] w-[860px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(52,120,246,0.20),transparent_68%)]"
@@ -210,102 +198,82 @@ export function LandingPage() {
               transition={{ duration: 0.45, ease: 'easeOut' }}
             >
               <div className="inline-flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-card)] px-3.5 py-1.5 text-xs font-semibold text-[var(--accent-cyan)]">
-                <span className="h-2 w-2 rounded-full bg-[var(--accent-cyan)]" aria-hidden="true" />
-                CanonEvent · JEE Main & Advanced 2028
+                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                CanonEvent · Invite-Only JEE Preparation OS
               </div>
 
               <h1 className="mt-6 font-display text-4xl font-bold tracking-tight text-[var(--text-primary)] sm:text-5xl lg:text-[3.4rem] lg:leading-[1.08]">
-                Your JEE preparation. One clear direction.
+                Track. Analyse. Improve.
               </h1>
 
               <p className="mt-5 max-w-xl text-base leading-relaxed text-[var(--text-secondary)] sm:text-lg">
-                Track your syllabus, analyze your mock tests, organize revisions and understand your progress with one
-                intelligent JEE preparation workspace.
+                Your JEE Main &amp; Advanced preparation command centre. Organize Physics, Physical/Organic/Inorganic
+                Chemistry &amp; Maths, import Quizrr mocks, log Marks App practice, and plan with Myno AI.
               </p>
 
               <div className="mt-8 flex flex-wrap items-center gap-3.5">
                 <Link
                   to="/auth"
-                  className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-6 py-3.5 text-sm font-semibold text-white shadow-lg shadow-blue-600/20 transition-all hover:bg-[var(--accent-electric)] active:scale-[0.99]"
+                  className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-6 py-3.5 text-sm font-semibold text-white shadow-lg shadow-blue-600/20 transition-all hover:bg-[var(--accent-electric)]"
                 >
-                  Get started
+                  Continue with Google
                   <ArrowRight className="h-4 w-4" />
                 </Link>
                 <a
                   href="#preview"
                   className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] px-6 py-3.5 text-sm font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-card-hover)]"
                 >
-                  Explore CanonEvent
+                  Explore Harsh&apos;s Demo Preview
                 </a>
               </div>
 
               <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-[var(--text-muted)]">
-                <span>Offline-first IndexedDB sync</span>
-                <span>Google-only sign-in</span>
-                <span>BYOK Gemini via myno AI</span>
+                <span>PKCE Google OAuth</span>
+                <span>Myno AI (Personal Gemini Key)</span>
+                <span>Groq Analytical Insights</span>
               </div>
             </motion.div>
 
-            {/* Hero Composition: Orbit + Layered Glass Snapshot */}
+            {/* Hero Showcase Panel (Harsh Demo) */}
             <motion.div
               initial={{ opacity: 0, y: 22 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.55, delay: 0.08, ease: 'easeOut' }}
               className="relative"
             >
-              <div className="ce-glass relative rounded-3xl p-5 sm:p-6 shadow-2xl">
+              <div className="ce-glass relative rounded-3xl p-5 shadow-2xl sm:p-6">
                 <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-4">
                   <div className="flex items-center gap-2.5">
                     <MynoAiOrbitIcon size={24} />
                     <div>
-                      <p className="font-display text-sm font-bold text-[var(--text-primary)]">Preparation Orbit</p>
-                      <p className="text-[11px] text-[var(--text-muted)]">Sample JEE 2028 telemetry</p>
+                      <p className="font-display text-sm font-bold text-[var(--text-primary)]">
+                        Sample Interaction · Harsh
+                      </p>
+                      <p className="text-[11px] text-[var(--text-muted)]">Illustrative Myno AI action flow</p>
                     </div>
                   </div>
                   <span className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-2.5 py-1 font-mono-num text-[11px] text-[var(--accent-cyan)]">
-                    Make every effort count.
+                    Demo Persona
                   </span>
                 </div>
 
-                <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                  <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-primary)]/70 p-4">
-                    <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
-                      Physics · Electrostatics
-                    </span>
-                    <div className="mt-2 flex items-baseline justify-between">
-                      <span className="font-mono-num text-xl font-bold text-[var(--accent-cyan)]">82%</span>
-                      <span className="text-[11px] text-emerald-400">PYQs Complete</span>
-                    </div>
-                    <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
-                      <div className="h-full w-[82%] rounded-full bg-[#3478F6]" />
-                    </div>
+                <div className="mt-4 space-y-3 text-xs">
+                  <div className="rounded-2xl bg-[var(--accent)] px-4 py-2.5 text-white">
+                    Harsh: &ldquo;I solved 60 Physics questions from Electrostatics today: 42 correct, 12 incorrect and 6 skipped.&rdquo;
                   </div>
-
-                  <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-primary)]/70 p-4">
-                    <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
-                      Quizrr QFT Series
-                    </span>
-                    <div className="mt-2 flex items-baseline justify-between">
-                      <span className="font-mono-num text-xl font-bold text-[var(--text-primary)]">218 / 300</span>
-                      <span className="text-[11px] text-[var(--accent-fg)]">87.4% Acc</span>
-                    </div>
-                    <div className="mt-2.5 flex items-end gap-1.5 h-6">
-                      {[46, 54, 59, 64, 68, 73].map((h, i) => (
-                        <div
-                          key={i}
-                          className="flex-1 rounded-sm bg-[#3478F6]/70"
-                          style={{ height: `${h}%` }}
-                        />
-                      ))}
-                    </div>
+                  <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-primary)]/80 p-3.5 text-[var(--text-secondary)]">
+                    <p className="font-semibold text-[var(--accent-cyan)]">Myno AI · Executed &amp; Audited (Undoable)</p>
+                    <p className="mt-1 leading-relaxed">
+                      Logged Physics &gt; Electrostatics practice (77.8% acc), updated Main practice indicator, and scheduled
+                      a 25-minute mistake review before your next Quizrr mock.
+                    </p>
                   </div>
                 </div>
 
-                {/* Focus Player Preview Strip */}
                 <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] px-4 py-3">
                   <div>
-                    <p className="text-xs font-semibold text-[var(--text-primary)]">Focus Session · Rotational Motion</p>
-                    <p className="text-[11px] text-[var(--text-muted)]">Stopwatch · Timestamp-persisted</p>
+                    <p className="text-xs font-semibold text-[var(--text-primary)]">Focus Session · Physical Chemistry</p>
+                    <p className="text-[11px] text-[var(--text-muted)]">Breaks excluded from study totals</p>
                   </div>
                   <div className="font-mono-num text-sm font-bold text-[var(--accent-cyan)]">01:24:18</div>
                 </div>
@@ -314,23 +282,19 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* SECTION 2: Feature Showcase (Editorial Alternating Layouts) */}
+        {/* 2. FEATURE SHOWCASE */}
         <section id="features" className="mx-auto max-w-7xl px-4 py-20 sm:px-6">
           <div className="max-w-2xl">
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--accent-fg)]">
-              Purpose-Built System
+              Complete Preparation Ecosystem
             </p>
             <h2 className="mt-2 font-display text-3xl font-bold tracking-tight sm:text-4xl">
-              Every core workflow engineered together
+              Every core JEE workflow unified with strict data integrity
             </h2>
-            <p className="mt-3 text-sm leading-relaxed text-[var(--text-secondary)] sm:text-base">
-              Built specifically for JEE Main and Advanced preparation—without generic school clutter, fake streaks, or
-              scattered spreadsheets.
-            </p>
           </div>
 
           <div className="mt-14 space-y-12">
-            {/* Editorial Band 1: Syllabus & Weighted Mastery */}
+            {/* Band 1 */}
             <motion.div
               initial={{ opacity: 0, y: 16 }}
               whileInView={{ opacity: 1, y: 0 }}
@@ -342,34 +306,32 @@ export function LandingPage() {
                 <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent-cyan)]">
                   <BookOpen className="h-5 w-5" />
                 </div>
-                <h3 className="mt-4 font-display text-2xl font-bold">Intelligent Syllabus Tracking</h3>
+                <h3 className="mt-4 font-display text-2xl font-bold">
+                  5-Component Syllabus &amp; Physical / Organic / Inorganic Split
+                </h3>
                 <p className="mt-2.5 text-sm leading-relaxed text-[var(--text-secondary)]">
-                  Track theory, lectures, notes, DPPs, Main & Advanced PYQs, Revision 1–3, and chapter tests across Physics,
-                  Chemistry, and Mathematics—with transparent weighted mastery formulas.
+                  Shared chapter catalog with independent Main &amp; Advanced tracking across Theory, Practice, PYQs,
+                  Revision, and Test Performance—plus full progress audit history.
                 </p>
                 <ul className="mt-4 space-y-2 text-xs text-[var(--text-secondary)]">
                   <li className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-[var(--accent-cyan)]" /> Separate JEE Main & JEE Advanced filters
+                    <Check className="h-4 w-4 text-[var(--accent-cyan)]" /> Never marks chapters mastered from lectures alone
                   </li>
                   <li className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-[var(--accent-cyan)]" /> Editable chapter catalog & custom topics
+                    <Check className="h-4 w-4 text-[var(--accent-cyan)]" /> Distinguishes unknown progress from zero progress
                   </li>
                 </ul>
               </div>
               <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-4 text-xs">
                 <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2.5">
-                  <span className="font-semibold text-[var(--text-primary)]">Rotational Motion · Physics</span>
-                  <span className="font-mono-num font-bold text-amber-300">71% Mastery</span>
+                  <span className="font-semibold text-[var(--text-primary)]">Chemical Thermodynamics · Physical</span>
+                  <span className="font-mono-num font-bold text-amber-300">Main 76% · Adv 61%</span>
                 </div>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  {['Theory ✓', 'Lectures ✓', 'DPP ✓', 'PYQs ✓', 'Rev 1 ✓', 'Rev 2 Due'].map((pill) => (
+                  {['Theory 100%', 'Practice 80%', 'PYQs 65%', 'Revision 50%', 'Test Perf: Unknown'].map((pill) => (
                     <span
                       key={pill}
-                      className={`rounded-lg border px-2.5 py-1 ${
-                        pill.includes('Due')
-                          ? 'border-amber-400/35 bg-amber-400/10 text-amber-300'
-                          : 'border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)]'
-                      }`}
+                      className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 text-[var(--text-secondary)]"
                     >
                       {pill}
                     </span>
@@ -378,7 +340,7 @@ export function LandingPage() {
               </div>
             </motion.div>
 
-            {/* Editorial Band 2: Mock Test Analytics + Practice */}
+            {/* Band 2 */}
             <motion.div
               initial={{ opacity: 0, y: 16 }}
               whileInView={{ opacity: 1, y: 0 }}
@@ -389,11 +351,11 @@ export function LandingPage() {
               <div className="order-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-4 text-xs lg:order-1">
                 <div className="grid grid-cols-3 gap-2 text-center">
                   <div className="rounded-xl bg-[var(--bg-card)] p-3">
-                    <p className="text-[10px] text-[var(--text-muted)]">Paper 1</p>
+                    <p className="text-[10px] text-[var(--text-muted)]">Harsh Demo P1</p>
                     <p className="mt-1 font-mono-num text-base font-bold text-[var(--text-primary)]">112 / 180</p>
                   </div>
                   <div className="rounded-xl bg-[var(--bg-card)] p-3">
-                    <p className="text-[10px] text-[var(--text-muted)]">Paper 2</p>
+                    <p className="text-[10px] text-[var(--text-muted)]">Harsh Demo P2</p>
                     <p className="mt-1 font-mono-num text-base font-bold text-[var(--accent-cyan)]">104 / 180</p>
                   </div>
                   <div className="rounded-xl bg-[var(--bg-card)] p-3">
@@ -406,46 +368,48 @@ export function LandingPage() {
                 <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent-cyan)]">
                   <BarChart3 className="h-5 w-5" />
                 </div>
-                <h3 className="mt-4 font-display text-2xl font-bold">Mock Test Analytics & Practice Logs</h3>
+                <h3 className="mt-4 font-display text-2xl font-bold">
+                  Quizrr &amp; Marks App Integration + Report Importer
+                </h3>
                 <p className="mt-2.5 text-sm leading-relaxed text-[var(--text-secondary)]">
-                  Built around manual Mathongo Quizrr and offline coaching mock entry—supporting Quick Entry, Detailed
-                  Analysis, drafts, JEE Main, and separate JEE Advanced Paper 1 + Paper 2 comparisons.
+                  One-click shortcuts to Quizrr and Marks App, plus Myno-assisted import of screenshots, PDFs, CSV, or
+                  Excel sheets with duplicate detection and editable preview before saving.
                 </p>
               </div>
             </motion.div>
 
-            {/* Compact Multi-Module Capabilities Row */}
+            {/* Module Capabilities Grid */}
             <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
               {[
                 {
                   icon: Clock,
-                  title: 'Persistent Focus Player',
-                  desc: 'Spotify-inspired bottom focus bar using wall-clock timestamps across routes, tab sleep, and reloads.',
+                  title: 'Timestamp Focus Player & Breaks',
+                  desc: 'Spotify-inspired bottom player with Pomodoro/custom/stopwatch modes, inactivity prompt, muted default sounds, and separate break tracking.',
                 },
                 {
                   icon: Calendar,
-                  title: 'Smart Planner & Calendar',
-                  desc: 'Daily/weekly time blocks, recurring drills, backlog triage, and optional explicit Google Calendar sync.',
+                  title: 'Planner & One-Way Google Calendar',
+                  desc: 'Day/Week/Month schedules, adaptive missed-task proposals, and clean CanonEvent -> Google Calendar synchronization.',
                 },
                 {
                   icon: NotebookPen,
-                  title: 'Mistake Notebook & Revisions',
-                  desc: 'Categorize conceptual, formula, and calculation mistakes with spaced reattempt review scheduling.',
+                  title: 'Mistake Intelligence & Adaptive Revision',
+                  desc: 'Mistakes resolve only after successful recorded correction attempts; Myno flags repeat error patterns automatically.',
                 },
                 {
                   icon: Sparkles,
-                  title: 'myno AI Contextual Assistant',
-                  desc: 'Floating contextual assistant across all modules with your own AES-GCM encrypted Gemini API key.',
+                  title: 'Myno AI Action Layer & Memory',
+                  desc: 'Floating assistant + dedicated Myno workspace using your encrypted Gemini key with action audit history & Undo.',
                 },
                 {
                   icon: FileBarChart2,
-                  title: 'Weekly, Monthly & Overall Reports',
-                  desc: 'Deterministic preparation metrics paired with structured myno AI commentary saved over time.',
+                  title: 'Groq Insights & Editorial PDF Reports',
+                  desc: 'Deterministic Weekly, Monthly, and Overall reports with Editorial & Compact Analytical PDF export formats.',
                 },
                 {
-                  icon: WifiOff,
-                  title: 'Offline-First Synchronization',
-                  desc: 'Record sessions, practice sets, and tests offline in IndexedDB with idempotent outbox conflict recovery.',
+                  icon: Users,
+                  title: 'Optional Shared Workspaces',
+                  desc: 'Invite study partners with Owner/Admin/Member roles, MFA protection, shared tasks/goals/files, and strict private isolation.',
                 },
               ].map((feat) => {
                 const Icon = feat.icon;
@@ -464,15 +428,15 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* SECTION 3: Animated Statistics */}
+        {/* 3. ANIMATED SCOPE METRICS */}
         <section className="border-y border-[var(--border-subtle)] bg-[var(--bg-secondary)] py-16">
           <div className="mx-auto max-w-7xl px-4 sm:px-6">
             <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
               {[
-                { value: 3, suffix: '', label: 'Core JEE Subjects', detail: 'Physics, Chemistry & Mathematics' },
-                { value: 2, suffix: '', label: 'Exam Targets', detail: 'JEE Main & JEE Advanced 2028' },
-                { value: 11, suffix: '', label: 'Integrated Modules', detail: 'Syllabus, Tests, Reports & more' },
-                { value: 1, suffix: '', label: 'Unified Workspace', detail: 'Make every effort count.' },
+                { value: 5, suffix: '', label: 'Chapter Mastery Pillars', detail: 'Theory, Practice, PYQs, Revision & Tests' },
+                { value: 3, suffix: '', label: 'Chemistry Divisions', detail: 'Physical, Organic & Inorganic tracked' },
+                { value: 2, suffix: '', label: 'PDF Report Formats', detail: 'Premium Editorial & Compact Analytical' },
+                { value: 1, suffix: '', label: 'Command Centre', detail: 'Track. Analyse. Improve.' },
               ].map((stat) => (
                 <div
                   key={stat.label}
@@ -489,56 +453,50 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* SECTION 4: Non-Interactive Dashboard Preview */}
+        {/* 4. HARSH DEMO DASHBOARD PREVIEW */}
         <section id="preview" className="mx-auto max-w-7xl px-4 py-20 sm:px-6">
           <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
             <div className="max-w-2xl">
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--accent-fg)]">
-                Product Preview
+                Product Preview · Harsh
               </p>
               <h2 className="mt-2 font-display text-3xl font-bold tracking-tight sm:text-4xl">
-                Designed for high-clarity daily execution
+                Built around Harsh&apos;s authentic JEE 2028 workflow
               </h2>
             </div>
             <p className="text-xs font-medium text-[var(--text-muted)]">
-              Static non-interactive preview using sample illustrative records
+              Isolated illustrative demo data — real accounts always display your own Google profile &amp; records
             </p>
           </div>
 
           <StaticDashboardPreview />
         </section>
 
-        {/* SECTION 5: How It Works */}
+        {/* 5. HOW IT WORKS */}
         <section id="how-it-works" className="border-t border-[var(--border-subtle)] bg-[var(--bg-secondary)] py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6">
-            <div className="max-w-2xl">
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--accent-fg)]">How It Works</p>
-              <h2 className="mt-2 font-display text-3xl font-bold tracking-tight sm:text-4xl">
-                From sign-in to structured daily clarity
-              </h2>
-            </div>
-
+            <h2 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">How CanonEvent works</h2>
             <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
               {[
                 {
                   step: '01',
-                  title: 'Connect with Google',
-                  desc: 'Sign in using your Google account to create an isolated CanonEvent workspace synced across cloud and IndexedDB.',
+                  title: 'Join via Google & Invite',
+                  desc: 'Authenticate securely via PKCE Google OAuth. New members claim an invite grant while the Owner configures access.',
                 },
                 {
                   step: '02',
-                  title: 'Set up your JEE 2028 path',
-                  desc: 'Configure JEE Main & Advanced 2028 targets, dropper study hours, Asia/Kolkata timezone, and custom chapter structure.',
+                  title: '2-Minute Personalization',
+                  desc: 'Set preparation type, target year, study target, strongest/weakest subjects, and Myno mentoring style.',
                 },
                 {
                   step: '03',
-                  title: 'Track study, practice & mocks',
-                  desc: 'Run the persistent focus timer, log daily DPP/PYQ counts, capture mistakes, and enter Quizrr or coaching tests.',
+                  title: 'Track Study, Marks & Quizrr',
+                  desc: 'Log focus sessions, practice sets from Marks App, mock results from Quizrr, mistakes, and backlogs.',
                 },
                 {
                   step: '04',
-                  title: 'Review with myno AI & Reports',
-                  desc: 'Generate Weekly, Monthly, and Overall Report Cards and ask myno AI for grounded revision and planning guidance.',
+                  title: 'Analyse & Improve',
+                  desc: 'Review Groq insight cards, adaptive spaced revisions, Myno recommendations, and PDF intelligence reports.',
                 },
               ].map((item) => (
                 <div
@@ -554,20 +512,19 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* SECTION 6: Benefits */}
+        {/* 6. BENEFITS */}
         <section id="benefits" className="mx-auto max-w-7xl px-4 py-20 sm:px-6">
           <div className="grid gap-10 lg:grid-cols-[0.95fr_1.05fr] lg:items-center">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--accent-fg)]">Practical Value</p>
               <h2 className="mt-2 font-display text-3xl font-bold tracking-tight sm:text-4xl">
-                Built to answer the questions every serious dropper asks
+                Clarity over clutter
               </h2>
               <p className="mt-3 text-sm leading-relaxed text-[var(--text-secondary)] sm:text-base">
-                No fabricated rank predictions or vanity metrics—just honest data organization so every study hour
-                compounds.
+                CanonEvent answers three questions every day: Where am I in my preparation? What should I do today? How
+                am I progressing?
               </p>
             </div>
-
             <div className="grid gap-3 sm:grid-cols-2">
               {BENEFITS.map((benefit) => (
                 <div
@@ -582,7 +539,7 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* SECTION 7: FAQ */}
+        {/* 7. FAQ */}
         <section id="faq" className="border-t border-[var(--border-subtle)] bg-[var(--bg-secondary)] py-20">
           <div className="mx-auto max-w-3xl px-4 sm:px-6">
             <h2 className="font-display text-3xl font-bold tracking-tight">Frequently asked questions</h2>
@@ -590,10 +547,7 @@ export function LandingPage() {
               {FAQ_ITEMS.map((item, idx) => {
                 const isOpen = openFaq === idx;
                 return (
-                  <div
-                    key={item.q}
-                    className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)]"
-                  >
+                  <div key={item.q} className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)]">
                     <button
                       type="button"
                       onClick={() => setOpenFaq(isOpen ? null : idx)}
@@ -619,7 +573,7 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* SECTION 8: Final Call to Action */}
+        {/* 8. FINAL CTA */}
         <section className="mx-auto max-w-5xl px-4 py-20 sm:px-6">
           <div className="ce-surface-card relative overflow-hidden rounded-3xl p-8 text-center sm:p-14">
             <div
@@ -628,21 +582,20 @@ export function LandingPage() {
             />
             <div className="relative z-10">
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--accent-cyan)]">
-                CanonEvent · JEE 2028
+                CanonEvent · Track. Analyse. Improve.
               </p>
               <h2 className="mt-3 font-display text-3xl font-bold tracking-tight sm:text-4xl">
-                Make your preparation count.
+                Ready to organize every study hour?
               </h2>
               <p className="mx-auto mt-3 max-w-xl text-sm text-[var(--text-secondary)]">
-                Your syllabus mastery, mock test breakdown, daily focus sessions, and myno AI report cards—unified in
-                one private workspace.
+                Sign in with an invited Google account or provision your Owner workspace.
               </p>
               <div className="mt-7 flex justify-center">
                 <Link
                   to="/auth"
                   className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-6 py-3.5 text-sm font-semibold text-white shadow-lg shadow-blue-600/20 hover:bg-[var(--accent-electric)]"
                 >
-                  Create your CanonEvent workspace
+                  Sign in with Google
                   <ArrowRight className="h-4 w-4" />
                 </Link>
               </div>
@@ -651,13 +604,13 @@ export function LandingPage() {
         </section>
       </main>
 
-      {/* SECTION 9: Footer */}
+      {/* Footer with Privacy & Terms links */}
       <footer className="border-t border-[var(--border-subtle)] bg-[var(--bg-sidebar)] py-10">
         <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div>
             <BrandLogo size={26} compact />
             <p className="mt-2 text-xs text-[var(--text-muted)]">
-              Make every effort count. Built for JEE Main & Advanced 2028 preparation.
+              Track. Analyse. Improve. Invite-only JEE Main &amp; Advanced preparation workspace.
             </p>
           </div>
           <div className="flex flex-wrap gap-6 text-xs text-[var(--text-secondary)]">
@@ -665,14 +618,17 @@ export function LandingPage() {
               Features
             </a>
             <a href="#preview" className="hover:text-[var(--text-primary)]">
-              Product preview
-            </a>
-            <a href="#how-it-works" className="hover:text-[var(--text-primary)]">
-              How it works
+              Harsh Demo
             </a>
             <a href="#faq" className="hover:text-[var(--text-primary)]">
               FAQ
             </a>
+            <Link to="/privacy" className="hover:text-[var(--text-primary)]">
+              Privacy Policy
+            </Link>
+            <Link to="/terms" className="hover:text-[var(--text-primary)]">
+              Terms of Service
+            </Link>
             <Link to="/auth" className="hover:text-[var(--text-primary)]">
               Continue with Google
             </Link>

@@ -75,6 +75,21 @@ export function MistakesPage() {
     [activeMistakes, today],
   );
 
+  const recurringPatterns = useMemo(() => {
+    const counts = new Map<string, { subject: Subject; chapter: string; category: MistakeCategory; count: number }>();
+    for (const m of activeMistakes) {
+      if (m.status === 'reattempted_ok') continue;
+      const key = `${m.subject}|${m.chapter_name.toLowerCase()}|${m.category}`;
+      const cur = counts.get(key) || { subject: m.subject, chapter: m.chapter_name, category: m.category, count: 0 };
+      cur.count++;
+      counts.set(key, cur);
+    }
+    return Array.from(counts.values())
+      .filter((x) => x.count >= 2)
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 4);
+  }, [activeMistakes]);
+
   const filtered = useMemo(() => {
     return activeMistakes.filter((m) => {
       if (filterSub !== 'All' && m.subject !== filterSub) return false;
@@ -156,6 +171,21 @@ export function MistakesPage() {
       next_review_date: nextSpacedDate(nextCount, status),
     };
     await mutateLocalAndEnqueue(user.id, 'mistakes', m.id, 'upsert', updated as unknown as Record<string, unknown>);
+    if (supabase && navigator.onLine && (status === 'reattempted_ok' || status === 'reattempted_fail' || status === 'reviewed')) {
+      const outcome = status === 'reattempted_ok' ? 'success' : status === 'reattempted_fail' ? 'failed' : 'partial';
+      try {
+        await supabase
+          .from('mistake_correction_history')
+          .insert({
+            user_id: user.id,
+            mistake_id: m.id,
+            outcome,
+            notes: `Status marked ${status} (review #${nextCount})`,
+          });
+      } catch {
+        // Optional audit history
+      }
+    }
   };
 
   const flashList = filtered.length ? filtered : activeMistakes;
@@ -183,6 +213,28 @@ export function MistakesPage() {
           Flashcard Review ({flashList.length})
         </button>
       </div>
+
+      {/* Recurring Weakness Detection Alert */}
+      {recurringPatterns.length > 0 && (
+        <Card className="border-amber-500/35 bg-amber-500/10">
+          <p className="text-xs font-bold uppercase tracking-wider text-amber-300">
+            Recurring Mistake Intelligence
+          </p>
+          <p className="mt-1 text-xs text-[var(--text-secondary)]">
+            Mistakes are only marked resolved after a successful correction attempt. Repeated patterns detected in:
+          </p>
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            {recurringPatterns.map((p) => (
+              <span
+                key={`${p.subject}-${p.chapter}-${p.category}`}
+                className="rounded-xl border border-amber-400/35 bg-[var(--bg-card)] px-3 py-1 text-xs font-medium text-amber-200"
+              >
+                {p.subject} · {p.chapter} ({p.category}: {p.count}x)
+              </span>
+            ))}
+          </div>
+        </Card>
+      )}
 
       {/* Add Mistake Form */}
       <Card>

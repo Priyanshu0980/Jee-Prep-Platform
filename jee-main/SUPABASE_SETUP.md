@@ -25,6 +25,8 @@ Apply the SQL files in `supabase/migrations/` **in exact chronological order** u
    - Ensures no legacy Boards / II PUC tables or constraints remain on fresh/reset environments.
 3. `supabase/migrations/202612140001_canonevent_reports_and_ai_history.sql`
    - Creates `user_preferences`, `revision_schedules`, `report_cards`, `ai_conversations`, `ai_messages` with RLS and sets the default Gemini model to `gemini-4-hydrogen`.
+4. `supabase/migrations/202612140002_canonevent_complete_platform.sql`
+   - Adds `app_access_grants` (invite-only registration), `chapter_progress_history`, `break_records`, `study_targets`, `test_attachments` (+ private `test-reports` storage bucket), `mistake_correction_history`, `ai_preferences`, `ai_memories`, `ai_action_history`, `integration_settings`, `email_delivery_logs`, `notifications`, `pdf_report_metadata`, `backups_log`, `security_activity`, `user_recovery_codes`, and the `shared_workspaces` suite (+ `workspace-files` storage bucket) with strict RLS.
 
 ---
 
@@ -47,20 +49,27 @@ supabase link --project-ref <your-new-project-ref>
 supabase secrets set AI_ENCRYPTION_SECRET=<64-char-random-hex-secret>
 ```
 
-If using optional Google Calendar sync, also set:
+If using Groq Insights, Resend Emails, Owner provisioning, or Google Calendar sync, also set:
 
 ```bash
+supabase secrets set OWNER_EMAIL=<initial-owner-gmail>
+supabase secrets set GROQ_API_KEY=<your-groq-api-key>
+supabase secrets set RESEND_API_KEY=<your-resend-api-key>
+supabase secrets set RESEND_FROM_EMAIL="CanonEvent <notifications@your-verified-domain.com>"
 supabase secrets set GOOGLE_CALENDAR_CLIENT_ID=<your-calendar-oauth-client-id>
 supabase secrets set GOOGLE_CALENDAR_CLIENT_SECRET=<your-calendar-oauth-client-secret>
 ```
 
-Deploy all 4 Edge Functions:
+Deploy all 7 Edge Functions:
 
 ```bash
+supabase functions deploy auth-access
 supabase functions deploy ai-credentials
 supabase functions deploy ai-chat
+supabase functions deploy groq-insights
+supabase functions deploy resend-email
 supabase functions deploy calendar
 supabase functions deploy account
 ```
 
-All 4 functions enforce JWT verification (`verify_jwt = true` in `supabase/config.toml`) and strict `auth.uid()` scoping via `supabase/functions/_shared/auth.ts`.
+All 7 functions enforce JWT verification (`verify_jwt = true` in `supabase/config.toml`) and strict `auth.uid()` scoping via `supabase/functions/_shared/auth.ts`.

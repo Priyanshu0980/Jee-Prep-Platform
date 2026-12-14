@@ -19,12 +19,15 @@ import { useAuth } from '../../hooks/useAuth';
 import { useAppStore } from '../../stores/useAppStore';
 import { db } from '../../lib/offline/db';
 import { mutateLocalAndEnqueue } from '../../lib/offline/syncEngine';
+import { supabase } from '../../lib/supabase/client';
 import {
   computeReportCardData,
   formatHoursMinutes,
   resolveReportDateRange,
 } from '../../lib/analytics/calculations';
 import { fetchAiCredentialStatus, requestStructuredAiReport } from '../../services/aiService';
+import { generateGroqInsight } from '../../services/platformService';
+import { trackProductEvent } from '../../services/analyticsTracker';
 import type { ReportCard, ReportPeriodType, Subject } from '../../types/domain';
 import { useQuery } from '@tanstack/react-query';
 
@@ -40,8 +43,14 @@ export function ReportsPage() {
   const tz = profile?.timezone || 'Asia/Kolkata';
 
   const [periodType, setPeriodType] = useState<ReportPeriodType>('weekly');
+  const [useCustomRange, setUseCustomRange] = useState(false);
+  const [customStart, setCustomStart] = useState(new Date(Date.now() - 13 * 86400_000).toISOString().slice(0, 10));
+  const [customEnd, setCustomEnd] = useState(new Date().toISOString().slice(0, 10));
+  const [pdfMode, setPdfMode] = useState<'editorial_pdf' | 'compact_analytical_pdf'>('editorial_pdf');
   const [selectedReportId, setSelectedReportId] = useState<string | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
+  const [groqBusy, setGroqBusy] = useState(false);
+  const [groqSummary, setGroqSummary] = useState<string | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
 
@@ -103,7 +112,16 @@ export function ReportsPage() {
 
   // Live deterministic calculation for the currently chosen period tab
   const liveDraft = useMemo(() => {
-    const range = resolveReportDateRange(periodType, sessions ?? [], practiceLogs ?? [], tests ?? [], tz);
+    const resolved = resolveReportDateRange(periodType, sessions ?? [], practiceLogs ?? [], tests ?? [], tz);
+    const range = useCustomRange
+      ? {
+          periodStart: customStart,
+          periodEnd: customEnd >= customStart ? customEnd : customStart,
+          prevStart: null,
+          prevEnd: null,
+          title: `Custom Intelligence Report (${customStart} to ${customEnd >= customStart ? customEnd : customStart})`,
+        }
+      : resolved;
     const computed = computeReportCardData({
       periodType,
       periodStart: range.periodStart,
@@ -122,7 +140,7 @@ export function ReportsPage() {
       mistakes: mistakes ?? [],
     });
     return { range, ...computed };
-  }, [backlogs, chapters, mistakes, periodType, practiceLogs, profile?.daily_study_goal_hours, progressList, sessions, testPapers, tests, tz]);
+  }, [backlogs, chapters, customEnd, customStart, mistakes, periodType, practiceLogs, profile?.daily_study_goal_hours, progressList, sessions, testPapers, tests, tz, useCustomRange]);
 
   const activeSaved = useMemo(
     () => (savedReports ?? []).find((r) => r.id === selectedReportId) ?? null,
@@ -232,6 +250,58 @@ export function ReportsPage() {
     }
   };
 
+  const handleExportPdf = async (format: 'editorial_pdf' | 'compact_analytical_pdf') => {
+    setPdfMode(format);
+    if (user && supabase && navigator.onLine) {
+      try {
+        await supabase
+          .from('pdf_report_metadata')
+          .insert({
+            user_id: user.id,
+            report_card_id: selectedReportId,
+            format,
+            title: displayed.title,
+            period_start: displayed.periodStart,
+            period_end: displayed.periodEnd,
+          });
+      } catch {
+        // Best-effort metadata log
+      }
+    }
+    trackProductEvent('report_generated', { format, period: displayed.periodType });
+    setTimeout(() => window.print(), 80);
+  };
+
+  const handleRunGroqInterpretation = async () => {
+    setGroqBusy(true);
+    setAiError(null);
+    try {
+      const res = await generateGroqInsight(
+        periodType === 'weekly' ? 'weekly_report' : periodType === 'monthly' ? 'monthly_report' : 'overall_report',
+        {
+          periodStart: displayed.periodStart,
+          periodEnd: displayed.periodEnd,
+          studyHours: Math.round((displayed.measured.totalStudySeconds / 3600) * 10) / 10,
+          goalPct: displayed.calculated.goalCompletionPct,
+          questionsAttempted: displayed.measured.questionsAttempted,
+          accuracyPct: displayed.calculated.practiceAccuracyPct,
+          mainAvgScorePct: displayed.calculated.mainAvgScorePct,
+          advAvgScorePct: displayed.calculated.advAvgScorePct,
+          subjectMastery: displayed.calculated.subjectMastery,
+        },
+      );
+      if (!res.configured) {
+        setAiError('GROQ_API_KEY is not configured in Supabase Edge Function secrets yet.');
+      } else {
+        setGroqSummary(`${res.insight?.headline || 'Groq Analysis'}: ${res.insight?.summary || ''} ${res.insight?.recommendation || ''}`);
+      }
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : 'Groq report interpretation failed.');
+    } finally {
+      setGroqBusy(false);
+    }
+  };
+
   const handleExportJson = () => {
     const blob = new Blob([JSON.stringify(displayed, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -278,6 +348,14 @@ export function ReportsPage() {
           </button>
           <button
             type="button"
+            onClick={() => void handleRunGroqInterpretation()}
+            disabled={!hasEnoughRecords || groqBusy}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2 text-xs font-semibold hover:border-[var(--border-strong)] disabled:opacity-50"
+          >
+            {groqBusy ? 'Groq...' : 'Groq Insights'}
+          </button>
+          <button
+            type="button"
             onClick={handleExportJson}
             className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2 text-xs font-medium"
           >
@@ -286,24 +364,33 @@ export function ReportsPage() {
           </button>
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => void handleExportPdf('editorial_pdf')}
             className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2 text-xs font-medium"
           >
             <Printer className="h-3.5 w-3.5" />
-            Print
+            Editorial PDF
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleExportPdf('compact_analytical_pdf')}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2 text-xs font-medium"
+          >
+            <Printer className="h-3.5 w-3.5" />
+            Compact PDF
           </button>
         </div>
       </div>
 
-      {/* Period Selector Tabs */}
-      <div className="grid gap-3 sm:grid-cols-3">
+      {/* Period Selector Tabs + Custom Date Range Toggle */}
+      <div className="grid gap-3 sm:grid-cols-4">
         {PERIOD_TABS.map((tab) => {
-          const active = periodType === tab.id && !selectedReportId;
+          const active = !useCustomRange && periodType === tab.id && !selectedReportId;
           return (
             <button
               key={tab.id}
               type="button"
               onClick={() => {
+                setUseCustomRange(false);
                 setPeriodType(tab.id);
                 setSelectedReportId(null);
                 setAiError(null);
@@ -319,7 +406,53 @@ export function ReportsPage() {
             </button>
           );
         })}
+        <button
+          type="button"
+          onClick={() => {
+            setUseCustomRange(true);
+            setSelectedReportId(null);
+          }}
+          className={`rounded-2xl border p-4 text-left transition ${
+            useCustomRange && !selectedReportId
+              ? 'border-[var(--accent-electric)] bg-[var(--accent-soft)]'
+              : 'border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-[var(--border-strong)]'
+          }`}
+        >
+          <div className="font-display text-sm font-bold text-[var(--text-primary)]">Custom Range</div>
+          <div className="mt-1 text-xs text-[var(--text-secondary)]">Pick start &amp; end dates</div>
+        </button>
       </div>
+
+      {useCustomRange && (
+        <Card className="flex flex-wrap items-center gap-4">
+          <label className="text-xs">
+            <span className="text-[var(--text-muted)]">From: </span>
+            <input
+              type="date"
+              value={customStart}
+              onChange={(e) => setCustomStart(e.target.value)}
+              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-base)] px-3 py-1.5 text-xs"
+            />
+          </label>
+          <label className="text-xs">
+            <span className="text-[var(--text-muted)]">To: </span>
+            <input
+              type="date"
+              value={customEnd}
+              onChange={(e) => setCustomEnd(e.target.value)}
+              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-base)] px-3 py-1.5 text-xs"
+            />
+          </label>
+          <span className="text-xs text-[var(--text-muted)]">Print layout: {pdfMode === 'editorial_pdf' ? 'Premium Editorial PDF' : 'Compact Analytical PDF'}</span>
+        </Card>
+      )}
+
+      {groqSummary && (
+        <Card className="border-[var(--accent-cyan)]/35 bg-[var(--accent-soft)] text-xs text-[var(--text-primary)]">
+          <strong className="text-[var(--accent-cyan)]">Groq Analytical Interpretation: </strong>
+          {groqSummary}
+        </Card>
+      )}
 
       {saveNotice && (
         <div className="flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-300">

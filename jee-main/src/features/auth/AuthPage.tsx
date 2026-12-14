@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { AlertCircle, ArrowLeft, CalendarOff, Loader2, ShieldCheck } from 'lucide-react';
+import { AlertCircle, ArrowLeft, CalendarOff, Lock, Loader2, ShieldCheck } from 'lucide-react';
 import { BrandLogo } from '../../components/ui/BrandLogo';
 import { useAuth } from '../../hooks/useAuth';
-import { isGoogleOAuthFlagged } from '../../lib/supabase/client';
+import { isGoogleOAuthFlagged, isInviteOnlyEnabled } from '../../lib/supabase/client';
 
 export function GoogleOfficialMark({ size = 20 }: { size?: number }) {
   return (
@@ -39,7 +39,7 @@ export function AuthPage() {
 
     if (!supabaseReady) {
       setError(
-        'Backend not connected yet: add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY for your new Supabase project before signing in.',
+        'Backend not connected yet: add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY for your Supabase project before signing in.',
       );
       return;
     }
@@ -62,7 +62,6 @@ export function AuthPage() {
 
   return (
     <main className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[var(--bg-primary)] px-4 py-10">
-      {/* Subtle orbital ambient lighting */}
       <div
         className="pointer-events-none absolute -top-32 left-1/2 h-[420px] w-[720px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(52,120,246,0.16),transparent_68%)]"
         aria-hidden="true"
@@ -90,17 +89,23 @@ export function AuthPage() {
           Sign in to CanonEvent
         </h1>
         <p className="mt-1.5 text-sm leading-relaxed text-[var(--text-secondary)]">
-          Make every effort count. Continue with your Google account to access your private JEE Main & Advanced 2028
-          preparation workspace.
+          Track. Analyse. Improve. Continue with Google to open your private JEE preparation command centre.
         </p>
 
+        {isInviteOnlyEnabled && (
+          <div className="mt-4 flex items-center gap-2 rounded-xl border border-[var(--accent-electric)]/30 bg-[var(--accent-soft)] px-3 py-2 text-xs text-[var(--accent-cyan)]">
+            <Lock className="h-3.5 w-3.5 shrink-0" />
+            <span>Private invite-only beta · Owner provisioning &amp; invited Google accounts supported.</span>
+          </div>
+        )}
+
         {(!supabaseReady || !isGoogleOAuthFlagged) && (
-          <div className="mt-5 rounded-xl border border-amber-400/25 bg-amber-400/10 p-3.5 text-xs leading-relaxed text-amber-200">
+          <div className="mt-4 rounded-xl border border-amber-400/25 bg-amber-400/10 p-3.5 text-xs leading-relaxed text-amber-200">
             <p className="font-semibold text-amber-100">External backend & OAuth setup pending</p>
             <p className="mt-1">
-              Connect your new Supabase project in <code className="font-mono-num">.env</code> and enable Google OAuth
+              Connect your Supabase project in <code className="font-mono-num">.env.local</code> and enable Google OAuth
               using <code className="font-mono-num">SUPABASE_SETUP.md</code> and{' '}
-              <code className="font-mono-num">GOOGLE_OAUTH_SETUP.md</code> before live login.
+              <code className="font-mono-num">GOOGLE_OAUTH_SETUP.md</code>.
             </p>
           </div>
         )}
@@ -131,17 +136,26 @@ export function AuthPage() {
         <div className="mt-6 space-y-2.5 border-t border-[var(--border-subtle)] pt-5 text-xs text-[var(--text-secondary)]">
           <div className="flex items-start gap-2.5">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-cyan)]" />
-            <span>
-              Strictly per-user isolated database with PostgreSQL Row Level Security and local IndexedDB offline sync.
-            </span>
+            <span>PKCE-verified Google session with per-user Row Level Security isolation.</span>
           </div>
           <div className="flex items-start gap-2.5">
             <CalendarOff className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-fg)]" />
             <span>
-              Google sign-in only requests basic identity scopes. Google Calendar remains disconnected unless you
-              explicitly link it later in Settings.
+              Google sign-in only requests basic identity (name, email, picture). Google Calendar requires separate
+              explicit consent in Settings.
             </span>
           </div>
+          <p className="pt-2 text-[11px] text-[var(--text-muted)]">
+            By continuing, you agree to our{' '}
+            <Link to="/terms" className="text-[var(--accent-fg)] hover:underline">
+              Terms of Service
+            </Link>{' '}
+            and{' '}
+            <Link to="/privacy" className="text-[var(--accent-fg)] hover:underline">
+              Privacy Policy
+            </Link>
+            .
+          </p>
         </div>
       </motion.section>
     </main>

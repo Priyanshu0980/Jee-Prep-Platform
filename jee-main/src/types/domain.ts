@@ -1,5 +1,6 @@
 export type Subject = 'Physics' | 'Chemistry' | 'Mathematics';
-export type ThemeMode = 'dark' | 'light' | 'amoled';
+export type ChemistryDivision = 'General' | 'Physical' | 'Organic' | 'Inorganic';
+export type ThemeMode = 'dark' | 'light' | 'system' | 'amoled';
 export type AccentTheme = 'electric-blue' | 'cyan' | 'indigo';
 export type DensityMode = 'compact' | 'comfortable';
 export type ExamType = 'JEE Main' | 'JEE Advanced';
@@ -45,6 +46,7 @@ export interface SyllabusChapter {
   id: string;
   user_id: string;
   subject: Subject;
+  division?: ChemistryDivision;
   name: string;
   unit_name: string;
   syllabus_version: string;
@@ -71,9 +73,19 @@ export interface ChapterProgress {
   pyq_done: boolean;
   main_practice_done: boolean;
   adv_practice_done: boolean;
+  main_pyq_done?: boolean;
+  adv_pyq_done?: boolean;
   rev1_done: boolean;
   rev2_done: boolean;
   rev3_done: boolean;
+  theory_pct?: number | null;
+  practice_pct?: number | null;
+  pyq_pct?: number | null;
+  revision_pct?: number | null;
+  test_perf_pct?: number | null;
+  main_mastery_score?: number | null;
+  adv_mastery_score?: number | null;
+  mastery_weights_version?: string;
   chapter_tests_done: number;
   chapter_tests_total: number;
   accuracy_pct: number | null;
@@ -87,6 +99,56 @@ export interface ChapterProgress {
   version: number;
   updated_at: string;
   deleted_at: string | null;
+}
+
+export interface ChapterProgressHistory {
+  id: string;
+  user_id: string;
+  chapter_id: string;
+  source: 'manual' | 'study_session' | 'practice_log' | 'mock_test' | 'revision' | 'myno_ai';
+  reason: string;
+  previous_score: number | null;
+  new_score: number | null;
+  created_at: string;
+}
+
+export interface BreakRecord {
+  id: string;
+  user_id: string;
+  session_id: string | null;
+  started_at: string;
+  ended_at: string;
+  duration_seconds: number;
+  kind: 'break' | 'inactivity_excluded' | 'rest_day';
+  notes: string;
+  version: number;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+export interface AiMemoryItem {
+  id: string;
+  user_id: string;
+  category: 'goal' | 'strength' | 'weakness' | 'routine' | 'preference' | 'decision';
+  content: string;
+  source: 'user' | 'myno_inferred';
+  version: number;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+export interface AiActionLogItem {
+  id: string;
+  user_id: string;
+  action_type: string;
+  target_table: string;
+  target_record_id: string;
+  summary: string;
+  previous_snapshot: Record<string, unknown> | null;
+  new_snapshot: Record<string, unknown> | null;
+  status: 'executed' | 'undone' | 'failed' | 'pending_confirmation';
+  undone_at: string | null;
+  created_at: string;
 }
 
 export interface StudySession {
@@ -218,6 +280,9 @@ export interface MockTest {
 }
 
 export type PracticeSource =
+  | 'Marks App'
+  | 'Coaching'
+  | 'Books'
   | 'DPP'
   | 'PYQ'
   | 'Coaching Sheet'
@@ -342,7 +407,9 @@ export type AiMode =
   | 'doubt'
   | 'weekly_report'
   | 'monthly_report'
-  | 'overall_report';
+  | 'overall_report'
+  | 'action_parse'
+  | 'test_import_extract';
 
 export type ReportPeriodType = 'weekly' | 'monthly' | 'overall';
 
@@ -518,6 +585,7 @@ export type SyncEntityTable =
   | 'syllabus_chapters'
   | 'chapter_progress'
   | 'study_sessions'
+  | 'break_records'
   | 'daily_notes'
   | 'tasks'
   | 'tests'
@@ -527,7 +595,8 @@ export type SyncEntityTable =
   | 'backlog_items'
   | 'sleep_logs'
   | 'revision_schedules'
-  | 'report_cards';
+  | 'report_cards'
+  | 'ai_memories';
 
 export interface OutboxOperation {
   op_id: string;

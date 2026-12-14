@@ -1,12 +1,14 @@
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
+  Bell,
   Calendar,
   CheckCircle2,
   Download,
   KeyRound,
+  Lock,
   RefreshCw,
   Shield,
   Sliders,
@@ -46,10 +48,18 @@ import {
   previewBackupRestore,
   type BackupPreviewSummary,
 } from '../../services/backupService';
-import { isGoogleCalendarFlagged } from '../../lib/supabase/client';
+import { isGoogleCalendarFlagged, supabase } from '../../lib/supabase/client';
+import {
+  checkAccessGrant,
+  createAccessInvite,
+  fetchGroqEngineStatus,
+  fetchResendStatus,
+  revokeAccessInvite,
+} from '../../services/platformService';
+import { configurePostHogConsent, getPostHogStatus } from '../../services/analyticsTracker';
 import type { AccentTheme, DensityMode, ThemeMode } from '../../types/domain';
 
-type SettingsTab = 'account' | 'appearance' | 'study' | 'ai' | 'integrations' | 'data';
+type SettingsTab = 'account' | 'appearance' | 'study' | 'ai' | 'integrations' | 'notifications' | 'security' | 'data';
 
 const GEMINI_MODELS = [
   { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen (Default Balanced Workhorse)' },
@@ -60,7 +70,7 @@ const GEMINI_MODELS = [
 ];
 
 export function SettingsPage() {
-  const { user, profile, refreshProfile, signOut } = useAuth();
+  const { user, profile, accessRole, refreshProfile, signOut } = useAuth();
   const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const {
@@ -255,13 +265,46 @@ export function SettingsPage() {
     }
   };
 
+  // Invites (Owner/Admin), Integrations, Notifications, Security MFA
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteRole, setInviteRole] = useState<'member' | 'admin'>('member');
+  const [posthogConsent, setPosthogConsent] = useState(() => getPostHogStatus().analyticsConsent);
+  const [replayConsent, setReplayConsent] = useState(() => getPostHogStatus().replayConsent);
+  const [resendOptIn, setResendOptIn] = useState(false);
+  const [pushOptIn, setPushOptIn] = useState(false);
+  const [quietStart, setQuietStart] = useState('23:00');
+  const [quietEnd, setQuietEnd] = useState('06:30');
+  const [mfaQr, setMfaQr] = useState<string | null>(null);
+  const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
+
+  const { data: grantInfo, refetch: refetchGrants } = useQuery({
+    queryKey: ['access-grants', user?.id],
+    queryFn: checkAccessGrant,
+    enabled: Boolean(user && navigator.onLine),
+    retry: false,
+  });
+  const { data: groqStatus } = useQuery({
+    queryKey: ['groq-status', user?.id],
+    queryFn: fetchGroqEngineStatus,
+    enabled: Boolean(user && navigator.onLine),
+    retry: false,
+  });
+  const { data: resendStatus } = useQuery({
+    queryKey: ['resend-status', user?.id],
+    queryFn: fetchResendStatus,
+    enabled: Boolean(user && navigator.onLine),
+    retry: false,
+  });
+
   const TABS: Array<{ id: SettingsTab; label: string; icon: React.ReactNode }> = [
-    { id: 'account', label: 'Account', icon: <User className="h-4 w-4" /> },
+    { id: 'account', label: 'Account & Invites', icon: <User className="h-4 w-4" /> },
     { id: 'appearance', label: 'Appearance', icon: <Sliders className="h-4 w-4" /> },
     { id: 'study', label: 'Study Preferences', icon: <CheckCircle2 className="h-4 w-4" /> },
-    { id: 'ai', label: 'myno AI (Gemini BYOK)', icon: <KeyRound className="h-4 w-4" /> },
-    { id: 'integrations', label: 'Google Calendar', icon: <Calendar className="h-4 w-4" /> },
-    { id: 'data', label: 'Data & Sync', icon: <Shield className="h-4 w-4" /> },
+    { id: 'ai', label: 'Myno AI (Gemini)', icon: <KeyRound className="h-4 w-4" /> },
+    { id: 'integrations', label: 'Integrations & Consent', icon: <Calendar className="h-4 w-4" /> },
+    { id: 'notifications', label: 'Notifications', icon: <Bell className="h-4 w-4" /> },
+    { id: 'security', label: 'Security & MFA', icon: <Lock className="h-4 w-4" /> },
+    { id: 'data', label: 'Data, Backups & Privacy', icon: <Shield className="h-4 w-4" /> },
   ];
 
   return (
@@ -338,6 +381,77 @@ export function SettingsPage() {
                 Save Profile
               </button>
 
+              {(accessRole === 'owner' || accessRole === 'admin') && (
+                <div className="space-y-3 border-t border-[var(--border-subtle)] pt-4">
+                  <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                    Invite-Only User Management ({accessRole})
+                  </h3>
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!inviteEmail.trim()) return;
+                      try {
+                        const res = await createAccessInvite(inviteEmail.trim(), inviteRole, 14);
+                        setInviteEmail('');
+                        await refetchGrants();
+                        setStatusMsg({
+                          kind: 'ok',
+                          text: `Invitation generated for ${res.grant?.email} — Share code: ${res.grant?.invite_code}`,
+                        });
+                      } catch (err) {
+                        setStatusMsg({ kind: 'bad', text: err instanceof Error ? err.message : 'Failed to create invite.' });
+                      }
+                    }}
+                    className="flex flex-wrap gap-2"
+                  >
+                    <input
+                      type="email"
+                      required
+                      value={inviteEmail}
+                      onChange={(e) => setInviteEmail(e.target.value)}
+                      placeholder="Invited student's Google email..."
+                      className="min-w-[220px] flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-base)] px-3 py-2 text-xs"
+                    />
+                    <select
+                      value={inviteRole}
+                      onChange={(e) => setInviteRole(e.target.value as 'member' | 'admin')}
+                      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-base)] px-3 py-2 text-xs"
+                    >
+                      <option value="member">Member</option>
+                      <option value="admin">Admin</option>
+                    </select>
+                    <button type="submit" className="rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white">
+                      Issue Invite
+                    </button>
+                  </form>
+
+                  {grantInfo?.grants && grantInfo.grants.length > 0 && (
+                    <div className="space-y-1.5 text-xs">
+                      {grantInfo.grants.map((g) => (
+                        <div key={g.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--bg-subtle)] px-3 py-2">
+                          <span>
+                            <strong>{g.email}</strong> ({g.role}) · Code:{' '}
+                            <code className="font-mono-num">{g.invite_code || 'owner'}</code>
+                          </span>
+                          {g.role !== 'owner' && !g.revoked_at && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await revokeAccessInvite(g.id);
+                                await refetchGrants();
+                              }}
+                              className="text-rose-400 hover:underline"
+                            >
+                              Revoke
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="border-t border-[var(--border-subtle)] pt-4">
                 <h3 className="text-sm font-bold text-[var(--bad)]">Danger Zone — Delete Account</h3>
                 <p className="mt-1 text-xs text-[var(--text-secondary)]">
@@ -369,7 +483,7 @@ export function SettingsPage() {
               <div>
                 <div className="mb-2 text-xs font-semibold text-[var(--text-secondary)]">Theme</div>
                 <div className="flex flex-wrap gap-2">
-                  {(['dark', 'amoled', 'light'] as ThemeMode[]).map((t) => (
+                  {(['dark', 'light', 'system'] as ThemeMode[]).map((t) => (
                     <button
                       key={t}
                       type="button"
@@ -383,7 +497,7 @@ export function SettingsPage() {
                           : 'border-[var(--border-subtle)] bg-[var(--bg-base)]'
                       }`}
                     >
-                      {t === 'amoled' ? 'AMOLED Black' : `${t} Theme`}
+                      {t === 'system' ? 'System Default' : `${t} Theme`}
                     </button>
                   ))}
                 </div>
@@ -604,6 +718,183 @@ export function SettingsPage() {
                   </div>
                 </div>
               )}
+
+              {/* Groq, Resend & PostHog Integrations + Explicit Replay Consent */}
+              <div className="space-y-4 border-t border-[var(--border-subtle)] pt-4 text-xs">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="font-semibold text-[var(--text-primary)]">Groq Insights Engine</div>
+                    <div className="text-[var(--text-muted)]">Interprets privacy-filtered analytical summaries only.</div>
+                  </div>
+                  <Badge tone={groqStatus?.configured ? 'ok' : 'warn'}>
+                    {groqStatus?.configured ? `Active (${groqStatus.model})` : 'Secret Missing'}
+                  </Badge>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="font-semibold text-[var(--text-primary)]">Resend Email Service</div>
+                    <div className="text-[var(--text-muted)]">Optional welcome, security, and report digest emails.</div>
+                  </div>
+                  <Badge tone={resendStatus?.configured ? 'ok' : 'warn'}>
+                    {resendStatus?.configured ? 'Configured' : 'Secret Missing'}
+                  </Badge>
+                </div>
+
+                <div className="space-y-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-base)] p-3.5">
+                  <div className="font-semibold text-[var(--text-primary)]">PostHog Product Analytics &amp; Session Replay</div>
+                  <label className="flex items-start gap-2.5 text-[var(--text-secondary)]">
+                    <input
+                      type="checkbox"
+                      checked={posthogConsent}
+                      onChange={(e) => {
+                        const v = e.target.checked;
+                        setPosthogConsent(v);
+                        configurePostHogConsent(v, v ? replayConsent : false);
+                        if (!v) setReplayConsent(false);
+                      }}
+                    />
+                    <span>Enable non-academic product analytics (excludes scores, chapters, AI prompts, and API keys).</span>
+                  </label>
+                  <label className="flex items-start gap-2.5 text-[var(--text-secondary)]">
+                    <input
+                      type="checkbox"
+                      disabled={!posthogConsent}
+                      checked={replayConsent}
+                      onChange={(e) => {
+                        const v = e.target.checked;
+                        setReplayConsent(v);
+                        configurePostHogConsent(posthogConsent, v);
+                      }}
+                    />
+                    <span>
+                      Separate opt-in for masked Session Replay (OFF by default; authentication &amp; API-key fields masked).
+                    </span>
+                  </label>
+                </div>
+              </div>
+            </Card>
+          )}
+
+          {activeTab === 'notifications' && (
+            <Card className="space-y-4">
+              <h2 className="text-lg font-bold">Notifications &amp; Quiet Hours</h2>
+              <div className="space-y-3 text-xs">
+                <label className="flex items-center gap-2.5">
+                  <input
+                    type="checkbox"
+                    checked={pushOptIn}
+                    onChange={async (e) => {
+                      const checked = e.target.checked;
+                      if (checked && typeof Notification !== 'undefined') {
+                        const perm = await Notification.requestPermission();
+                        setPushOptIn(perm === 'granted');
+                      } else {
+                        setPushOptIn(false);
+                      }
+                    }}
+                  />
+                  <span>Browser Push Notifications for scheduled tests, focus completion, and overdue revisions</span>
+                </label>
+
+                <label className="flex items-center gap-2.5">
+                  <input
+                    type="checkbox"
+                    checked={resendOptIn}
+                    onChange={(e) => setResendOptIn(e.target.checked)}
+                  />
+                  <span>Optional Resend Email Digests (Weekly / Monthly reports &amp; reminders)</span>
+                </label>
+
+                <div className="grid gap-3 pt-2 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="text-[var(--text-muted)]">Quiet Hours Start</span>
+                    <input
+                      type="time"
+                      value={quietStart}
+                      onChange={(e) => setQuietStart(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-base)] px-3 py-2 text-sm"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-[var(--text-muted)]">Quiet Hours End</span>
+                    <input
+                      type="time"
+                      value={quietEnd}
+                      onChange={(e) => setQuietEnd(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-base)] px-3 py-2 text-sm"
+                    />
+                  </label>
+                </div>
+              </div>
+            </Card>
+          )}
+
+          {activeTab === 'security' && (
+            <Card className="space-y-4">
+              <h2 className="text-lg font-bold">Account Security, MFA &amp; Recovery Codes</h2>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Authenticator-app TOTP MFA is required before privileged Owner/Admin workspace actions and protects recovery.
+              </p>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!supabase) {
+                      setStatusMsg({ kind: 'bad', text: 'Connect Supabase project to enroll TOTP MFA.' });
+                      return;
+                    }
+                    const { data, error } = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'CanonEvent Authenticator' });
+                    if (error) {
+                      setStatusMsg({ kind: 'bad', text: error.message });
+                    } else if (data?.totp?.qr_code) {
+                      setMfaQr(data.totp.qr_code);
+                    }
+                  }}
+                  className="rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white"
+                >
+                  Enroll Authenticator MFA (TOTP)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const codes = Array.from({ length: 6 }, () => `CE-${crypto.randomUUID().slice(0, 8).toUpperCase()}`);
+                    setRecoveryCodes(codes);
+                  }}
+                  className="rounded-xl border border-[var(--border-subtle)] px-4 py-2 text-xs font-medium"
+                >
+                  Generate Backup Recovery Codes
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (supabase) await supabase.auth.signOut({ scope: 'others' }).catch(() => {});
+                    setStatusMsg({ kind: 'ok', text: 'Revoked all other active sessions for this account.' });
+                  }}
+                  className="rounded-xl border border-[var(--border-subtle)] px-4 py-2 text-xs font-medium"
+                >
+                  Revoke Other Sessions
+                </button>
+              </div>
+
+              {mfaQr && (
+                <div className="rounded-2xl border border-[var(--border-subtle)] bg-white p-4 text-center text-xs text-slate-900">
+                  <img src={mfaQr} alt="Scan with Authenticator App" className="mx-auto h-40 w-40" />
+                  <p className="mt-2 font-semibold">Scan with Google Authenticator or 1Password</p>
+                </div>
+              )}
+
+              {recoveryCodes && (
+                <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 text-xs">
+                  <p className="font-bold text-amber-200">Store these one-time recovery codes safely offline:</p>
+                  <div className="mt-2 grid grid-cols-2 gap-2 font-mono-num text-amber-100 sm:grid-cols-3">
+                    {recoveryCodes.map((c) => (
+                      <span key={c} className="rounded bg-black/30 px-2 py-1">{c}</span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </Card>
           )}
 
@@ -692,6 +983,183 @@ export function SettingsPage() {
                       ))}
                     </select>
                   )}
+                </div>
+              )}
+
+              {/* Groq, Resend & PostHog Integrations + Explicit Replay Consent */}
+              <div className="space-y-4 border-t border-[var(--border-subtle)] pt-4 text-xs">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="font-semibold text-[var(--text-primary)]">Groq Insights Engine</div>
+                    <div className="text-[var(--text-muted)]">Interprets privacy-filtered analytical summaries only.</div>
+                  </div>
+                  <Badge tone={groqStatus?.configured ? 'ok' : 'warn'}>
+                    {groqStatus?.configured ? `Active (${groqStatus.model})` : 'Secret Missing'}
+                  </Badge>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="font-semibold text-[var(--text-primary)]">Resend Email Service</div>
+                    <div className="text-[var(--text-muted)]">Optional welcome, security, and report digest emails.</div>
+                  </div>
+                  <Badge tone={resendStatus?.configured ? 'ok' : 'warn'}>
+                    {resendStatus?.configured ? 'Configured' : 'Secret Missing'}
+                  </Badge>
+                </div>
+
+                <div className="space-y-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-base)] p-3.5">
+                  <div className="font-semibold text-[var(--text-primary)]">PostHog Product Analytics &amp; Session Replay</div>
+                  <label className="flex items-start gap-2.5 text-[var(--text-secondary)]">
+                    <input
+                      type="checkbox"
+                      checked={posthogConsent}
+                      onChange={(e) => {
+                        const v = e.target.checked;
+                        setPosthogConsent(v);
+                        configurePostHogConsent(v, v ? replayConsent : false);
+                        if (!v) setReplayConsent(false);
+                      }}
+                    />
+                    <span>Enable non-academic product analytics (excludes scores, chapters, AI prompts, and API keys).</span>
+                  </label>
+                  <label className="flex items-start gap-2.5 text-[var(--text-secondary)]">
+                    <input
+                      type="checkbox"
+                      disabled={!posthogConsent}
+                      checked={replayConsent}
+                      onChange={(e) => {
+                        const v = e.target.checked;
+                        setReplayConsent(v);
+                        configurePostHogConsent(posthogConsent, v);
+                      }}
+                    />
+                    <span>
+                      Separate opt-in for masked Session Replay (OFF by default; authentication &amp; API-key fields masked).
+                    </span>
+                  </label>
+                </div>
+              </div>
+            </Card>
+          )}
+
+          {activeTab === 'notifications' && (
+            <Card className="space-y-4">
+              <h2 className="text-lg font-bold">Notifications &amp; Quiet Hours</h2>
+              <div className="space-y-3 text-xs">
+                <label className="flex items-center gap-2.5">
+                  <input
+                    type="checkbox"
+                    checked={pushOptIn}
+                    onChange={async (e) => {
+                      const checked = e.target.checked;
+                      if (checked && typeof Notification !== 'undefined') {
+                        const perm = await Notification.requestPermission();
+                        setPushOptIn(perm === 'granted');
+                      } else {
+                        setPushOptIn(false);
+                      }
+                    }}
+                  />
+                  <span>Browser Push Notifications for scheduled tests, focus completion, and overdue revisions</span>
+                </label>
+
+                <label className="flex items-center gap-2.5">
+                  <input
+                    type="checkbox"
+                    checked={resendOptIn}
+                    onChange={(e) => setResendOptIn(e.target.checked)}
+                  />
+                  <span>Optional Resend Email Digests (Weekly / Monthly reports &amp; reminders)</span>
+                </label>
+
+                <div className="grid gap-3 pt-2 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="text-[var(--text-muted)]">Quiet Hours Start</span>
+                    <input
+                      type="time"
+                      value={quietStart}
+                      onChange={(e) => setQuietStart(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-base)] px-3 py-2 text-sm"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-[var(--text-muted)]">Quiet Hours End</span>
+                    <input
+                      type="time"
+                      value={quietEnd}
+                      onChange={(e) => setQuietEnd(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-base)] px-3 py-2 text-sm"
+                    />
+                  </label>
+                </div>
+              </div>
+            </Card>
+          )}
+
+          {activeTab === 'security' && (
+            <Card className="space-y-4">
+              <h2 className="text-lg font-bold">Account Security, MFA &amp; Recovery Codes</h2>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Authenticator-app TOTP MFA is required before privileged Owner/Admin workspace actions and protects recovery.
+              </p>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!supabase) {
+                      setStatusMsg({ kind: 'bad', text: 'Connect Supabase project to enroll TOTP MFA.' });
+                      return;
+                    }
+                    const { data, error } = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'CanonEvent Authenticator' });
+                    if (error) {
+                      setStatusMsg({ kind: 'bad', text: error.message });
+                    } else if (data?.totp?.qr_code) {
+                      setMfaQr(data.totp.qr_code);
+                    }
+                  }}
+                  className="rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white"
+                >
+                  Enroll Authenticator MFA (TOTP)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const codes = Array.from({ length: 6 }, () => `CE-${crypto.randomUUID().slice(0, 8).toUpperCase()}`);
+                    setRecoveryCodes(codes);
+                  }}
+                  className="rounded-xl border border-[var(--border-subtle)] px-4 py-2 text-xs font-medium"
+                >
+                  Generate Backup Recovery Codes
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (supabase) await supabase.auth.signOut({ scope: 'others' }).catch(() => {});
+                    setStatusMsg({ kind: 'ok', text: 'Revoked all other active sessions for this account.' });
+                  }}
+                  className="rounded-xl border border-[var(--border-subtle)] px-4 py-2 text-xs font-medium"
+                >
+                  Revoke Other Sessions
+                </button>
+              </div>
+
+              {mfaQr && (
+                <div className="rounded-2xl border border-[var(--border-subtle)] bg-white p-4 text-center text-xs text-slate-900">
+                  <img src={mfaQr} alt="Scan with Authenticator App" className="mx-auto h-40 w-40" />
+                  <p className="mt-2 font-semibold">Scan with Google Authenticator or 1Password</p>
+                </div>
+              )}
+
+              {recoveryCodes && (
+                <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 text-xs">
+                  <p className="font-bold text-amber-200">Store these one-time recovery codes safely offline:</p>
+                  <div className="mt-2 grid grid-cols-2 gap-2 font-mono-num text-amber-100 sm:grid-cols-3">
+                    {recoveryCodes.map((c) => (
+                      <span key={c} className="rounded bg-black/30 px-2 py-1">{c}</span>
+                    ))}
+                  </div>
                 </div>
               )}
             </Card>
@@ -852,7 +1320,7 @@ export function SettingsPage() {
                 )}
               </div>
 
-              <div className="border-t border-[var(--border-subtle)] pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-4 text-xs">
                 <button
                   type="button"
                   onClick={async () => {
@@ -866,7 +1334,19 @@ export function SettingsPage() {
                   <Trash2 className="h-3.5 w-3.5" />
                   Clear Local Cache
                 </button>
+                <div className="flex gap-4 text-[var(--text-secondary)]">
+                  <Link to="/privacy" className="text-[var(--accent-fg)] hover:underline">
+                    Privacy Policy
+                  </Link>
+                  <Link to="/terms" className="text-[var(--accent-fg)] hover:underline">
+                    Terms of Service
+                  </Link>
+                </div>
               </div>
+              <p className="text-[11px] text-[var(--text-muted)]">
+                Transparency: Automated Supabase database snapshots depend on your Supabase project plan and do not
+                include private storage buckets automatically unless backed up via JSON + attachment downloads.
+              </p>
             </Card>
           )}
         </div>

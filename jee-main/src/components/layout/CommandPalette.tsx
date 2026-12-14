@@ -104,11 +104,14 @@ export function CommandPalette() {
       { id: 'nav-mist', label: 'Open Mistake Notebook', category: 'Navigation', icon: <Flag className="h-4 w-4" />, action: nav('/app/mistakes') },
       { id: 'nav-back', label: 'Open Backlogs Manager', category: 'Navigation', icon: <Layers className="h-4 w-4" />, action: nav('/app/backlogs') },
       { id: 'nav-plan', label: 'Open Study Planner', category: 'Navigation', icon: <Calendar className="h-4 w-4" />, action: nav('/app/planner') },
+      { id: 'nav-cal', label: 'Open Calendar & One-Way Sync', category: 'Navigation', icon: <CalendarCheck className="h-4 w-4" />, action: nav('/app/calendar') },
       { id: 'nav-ana', label: 'Open Analytics & Heatmap', category: 'Navigation', icon: <BarChart3 className="h-4 w-4" />, action: nav('/app/analytics') },
       { id: 'nav-rep', label: 'Open Weekly/Monthly/Overall Reports', category: 'Navigation', icon: <FileBarChart2 className="h-4 w-4" />, action: nav('/app/reports') },
+      { id: 'nav-myno-ws', label: 'Open Myno AI Dedicated Workspace', category: 'Navigation', icon: <Sparkles className="h-4 w-4" />, action: nav('/app/myno') },
+      { id: 'nav-ws', label: 'Open Shared Workspace', category: 'Navigation', icon: <LayoutDashboard className="h-4 w-4" />, action: nav('/app/workspace') },
       {
         id: 'nav-ai',
-        label: 'Open myno AI Contextual Assistant',
+        label: 'Toggle Floating Myno AI',
         category: 'Navigation',
         icon: <Sparkles className="h-4 w-4" />,
         action: () => {
@@ -116,6 +119,7 @@ export function CommandPalette() {
           setMynoOpen(true);
         },
       },
+      { id: 'nav-prof', label: 'Open Profile', category: 'Navigation', icon: <Settings className="h-4 w-4" />, action: nav('/app/profile') },
       { id: 'nav-set', label: 'Open Settings', category: 'Navigation', icon: <Settings className="h-4 w-4" />, action: nav('/app/settings') },
       {
         id: 'act-add-test',

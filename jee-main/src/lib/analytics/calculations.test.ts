@@ -3,6 +3,7 @@ import {
   aggregateStudyHoursByDay,
   computeBacklogPriority,
   computeChapterMastery,
+  computeFivePillarMastery,
   computePracticeAccuracy,
   computeReportCardData,
   computeSleepDurationMinutes,
@@ -330,5 +331,24 @@ describe('practice, sleep & study aggregation', () => {
     expect(report.measuredSummary.activeDays).toBe(1);
     expect(report.calculatedMetrics.practiceAccuracyPct).toBeNull();
     expect(report.calculatedMetrics.missingDataNotices.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('distinguishes unknown test performance (null) and separates Main vs Advanced mastery', () => {
+    const res = computeFivePillarMastery(
+      {
+        theory_done: true,
+        lectures_done: true,
+        notes_done: false,
+        examples_done: false,
+        practice_done: true,
+        main_practice_done: true,
+        adv_practice_done: false,
+        main_pyq_done: true,
+        adv_pyq_done: false,
+      },
+      { isMain: true, isAdvanced: true },
+    );
+    expect(res.testPerfPct).toBeNull();
+    expect(res.mainMastery).toBeGreaterThan(res.advMastery!);
   });
 });

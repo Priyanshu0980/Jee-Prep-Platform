@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { motion } from 'framer-motion';
@@ -7,21 +7,23 @@ import {
   BookOpen,
   Calendar,
   Clock,
+  Cpu,
   FileBarChart2,
   FileText,
   Flag,
   Layers,
+  Loader2,
   Play,
   Sparkles,
   Target,
 } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Badge, Card, EmptyState, ProgressBar, SkeletonCard, StatCard } from '../../components/ui/Card';
-import { MynoAiOrbitIcon } from '../../components/ui/BrandLogo';
 import { useAuth } from '../../hooks/useAuth';
 import { useFocusTimer } from '../../hooks/useFocusTimer';
 import { useAppStore } from '../../stores/useAppStore';
 import { db } from '../../lib/offline/db';
+import { generateGroqInsight, type GroqInsightResult } from '../../services/platformService';
 import {
   aggregateStudyHoursByDay,
   computeChapterMastery,
@@ -43,7 +45,10 @@ export function OverviewPage() {
   const { user, profile } = useAuth();
   const navigate = useNavigate();
   const { timer, start } = useFocusTimer(user?.id);
-  const { openMynoWithPrompt, setMynoContext } = useAppStore();
+  const { openMynoWithPrompt, setMynoContext, setRightPanel } = useAppStore();
+  const [groqInsight, setGroqInsight] = useState<GroqInsightResult | null>(null);
+  const [groqBusy, setGroqBusy] = useState(false);
+  const [groqStatusNote, setGroqStatusNote] = useState<string | null>(null);
   const tz = profile?.timezone || 'Asia/Kolkata';
   const todayKey = toLocalDateKey(new Date(), tz);
 
@@ -551,27 +556,82 @@ export function OverviewPage() {
         </Card>
 
         <Card className="border-[var(--accent-electric)]/30 bg-gradient-to-br from-[rgba(52,120,246,0.12)] via-[var(--bg-card)] to-[rgba(112,216,255,0.05)]">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--accent-cyan)]">
-            <MynoAiOrbitIcon size={18} />
-            myno AI · Preparation Insight
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--accent-cyan)]">
+              <Cpu className="h-4 w-4" />
+              Groq Insights &amp; Myno AI
+            </div>
+            <button
+              type="button"
+              onClick={async () => {
+                setGroqBusy(true);
+                setGroqStatusNote(null);
+                try {
+                  // Send ONLY privacy-filtered numerical summary metrics (never names, emails, or keys)
+                  const res = await generateGroqInsight('dashboard', {
+                    todayStudyMinutes: Math.round(computed.todaySec / 60),
+                    dailyGoalHours: computed.goalHours,
+                    goalPct: computed.goalPct,
+                    overallMasteryPct: computed.overallMastery,
+                    practiceAttempted: computed.practiceSummary.attempted,
+                    practiceAccuracyPct: computed.practiceSummary.accuracyPct,
+                    openBacklogCount: computed.openBacklog.length,
+                    dueMistakesCount: computed.dueMistakes.length,
+                    latestMockPct: computed.latestAnalytics?.percentage ?? null,
+                  });
+                  if (!res.configured) {
+                    setGroqStatusNote('GROQ_API_KEY is not configured in Supabase Edge Function secrets yet. Showing deterministic insight.');
+                  } else {
+                    setGroqInsight(res);
+                  }
+                } catch (err) {
+                  setGroqStatusNote(err instanceof Error ? err.message : 'Groq insight unavailable.');
+                } finally {
+                  setGroqBusy(false);
+                }
+              }}
+              disabled={groqBusy}
+              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            >
+              {groqBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Refresh Groq'}
+            </button>
           </div>
-          <h2 className="mt-3 font-display text-base font-bold text-[var(--text-primary)]">{computed.insightTitle}</h2>
-          <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">{computed.insightAction}</p>
+
+          <h2 className="mt-3 font-display text-base font-bold text-[var(--text-primary)]">
+            {groqInsight?.insight?.headline || computed.insightTitle}
+          </h2>
+          <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
+            {groqInsight?.insight?.summary || computed.insightAction}
+          </p>
+          {groqInsight?.insight?.recommendation && (
+            <p className="mt-2 text-xs text-[var(--accent-cyan)]">
+              Next: {groqInsight.insight.recommendation}
+            </p>
+          )}
+          {groqStatusNote && <p className="mt-2 text-[11px] text-amber-300">{groqStatusNote}</p>}
+
           <div className="mt-5 flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => openMynoWithPrompt('mentor', 'Analyze my current preparation bottlenecks and suggest concrete next steps.')}
+              onClick={() =>
+                openMynoWithPrompt(
+                  'mentor',
+                  groqInsight?.insight?.summary
+                    ? `Discuss this Groq analytical insight with me: "${groqInsight.insight.summary}"`
+                    : 'Analyze my current preparation bottlenecks and suggest concrete next steps.',
+                )
+              }
               className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[var(--accent-electric)]"
             >
               <Sparkles className="h-3.5 w-3.5" />
-              Ask myno AI
+              Discuss with Myno AI
             </button>
             <button
               type="button"
-              onClick={() => navigate('/app/reports')}
+              onClick={() => setRightPanel('quick_actions', 'Contextual Preparation Actions')}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2 text-xs font-medium hover:border-[var(--border-strong)]"
             >
-              Weekly Report Card
+              Quick Panel
             </button>
           </div>
         </Card>

@@ -5,6 +5,20 @@ import { BrandLogo } from '../../components/ui/BrandLogo';
 import { OrbitLoader } from '../../components/ui/OrbitLoader';
 import { supabase } from '../../lib/supabase/client';
 import { pullUserSnapshotFromSupabase } from '../../lib/offline/syncEngine';
+import { trackProductEvent } from '../../services/analyticsTracker';
+
+// Deduplicate PKCE authorization code exchanges across React StrictMode double mounts
+const inflightCodeExchanges = new Map<string, Promise<{ error: { message: string } | null }>>();
+
+function exchangeCodeOnce(code: string) {
+  const existing = inflightCodeExchanges.get(code);
+  if (existing) return existing;
+  const p = supabase!.auth.exchangeCodeForSession(code).finally(() => {
+    setTimeout(() => inflightCodeExchanges.delete(code), 10_000);
+  });
+  inflightCodeExchanges.set(code, p);
+  return p;
+}
 
 export function AuthCallbackPage() {
   const [searchParams] = useSearchParams();
@@ -33,29 +47,38 @@ export function AuthCallbackPage() {
         return;
       }
 
-      const code = searchParams.get('code');
-      if (code) {
-        const { error } = await supabase.auth.exchangeCodeForSession(code);
-        if (error) {
-          if (active) {
-            setStatus('error');
-            setErrorMsg(error.message);
+      // Check if session already exists (e.g. implicit/recovered or prior StrictMode exchange)
+      const existingSessionRes = await supabase.auth.getSession();
+      let session = existingSessionRes.data.session;
+
+      if (!session) {
+        const code = searchParams.get('code');
+        if (code) {
+          const { error } = await exchangeCodeOnce(code);
+          if (error) {
+            if (active) {
+              setStatus('error');
+              setErrorMsg(error.message);
+            }
+            return;
           }
-          return;
+          const refreshed = await supabase.auth.getSession();
+          session = refreshed.data.session;
         }
       }
 
-      const { data } = await supabase.auth.getSession();
       if (!active) return;
 
-      const user = data.session?.user;
+      const user = session?.user;
       if (!user) {
         setStatus('error');
         setErrorMsg('Google authentication session could not be verified. Please try signing in again.');
         return;
       }
 
+      trackProductEvent('login_completed', { provider: 'google' });
       await pullUserSnapshotFromSupabase(user.id).catch(() => {});
+
       const { data: profileRow } = await supabase
         .from('profiles')
         .select('onboarding_completed')
@@ -81,7 +104,7 @@ export function AuthCallbackPage() {
 
         {status === 'processing' ? (
           <div className="mt-4">
-            <OrbitLoader label="Verifying your Google session & syncing workspace..." />
+            <OrbitLoader label="Exchanging PKCE token & restoring session..." />
           </div>
         ) : (
           <div className="mt-6 space-y-4">

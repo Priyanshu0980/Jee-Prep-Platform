@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Clock, Edit3, Pause, Play, Plus, RotateCcw, Square, Trash2 } from 'lucide-react';
+import { AlertTriangle, Bell, BellOff, Clock, Coffee, Edit3, Pause, Play, Plus, RotateCcw, Sparkles, Square, Trash2 } from 'lucide-react';
 import { Badge, Card, EmptyState } from '../../components/ui/Card';
 import { useAuth } from '../../hooks/useAuth';
 import { useFocusTimer } from '../../hooks/useFocusTimer';
+import { useAppStore } from '../../stores/useAppStore';
 import { db } from '../../lib/offline/db';
 import { mutateLocalAndEnqueue } from '../../lib/offline/syncEngine';
 import { formatDurationHms, formatHoursMinutes } from '../../lib/analytics/calculations';
@@ -20,8 +21,26 @@ const MODES = [
 
 export function FocusPage() {
   const { user } = useAuth();
-  const { timer, elapsedSeconds, remainingSeconds, start, pause, stopAndSave, reset, updateMeta } =
-    useFocusTimer(user?.id);
+  const { openMynoWithPrompt } = useAppStore();
+  const {
+    timer,
+    elapsedSeconds,
+    remainingSeconds,
+    inactivityGapMinutes,
+    lastCompleted,
+    clearLastCompleted,
+    resolveInactivityGap,
+    logBreakMinutes,
+    soundEnabled,
+    soundVolume,
+    setSoundVolume,
+    toggleSound,
+    start,
+    pause,
+    stopAndSave,
+    reset,
+    updateMeta,
+  } = useFocusTimer(user?.id);
 
   const [customMinutes, setCustomMinutes] = useState(45);
   const [manualSubject, setManualSubject] = useState('Physics');
@@ -29,7 +48,14 @@ export function FocusPage() {
   const [manualType, setManualType] = useState<StudyType>('Study');
   const [manualMinutes, setManualMinutes] = useState(60);
   const [manualNotes, setManualNotes] = useState('');
+  const [breakMinutes, setBreakMinutes] = useState(10);
+  const [breakNotice, setBreakNotice] = useState(false);
   const [editingSession, setEditingSession] = useState<StudySession | null>(null);
+
+  const breakLogs = useLiveQuery(
+    async () => (user ? db.break_records.where('user_id').equals(user.id).and((b) => !b.deleted_at).toArray() : []),
+    [user?.id],
+  );
 
   const chapters = useLiveQuery(
     async () =>
@@ -110,11 +136,44 @@ export function FocusPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display text-2xl font-bold">Focus Timer &amp; Session Log</h1>
+        <h1 className="font-display text-2xl font-bold">Study Sessions &amp; Focus Timer</h1>
         <p className="mt-1 text-sm text-[var(--text-secondary)]">
-          Timestamp-backed timer persists across routes, reloads, tab sleep, and offline mode.
+          Timestamp-backed timer persists across routes, reloads, tab sleep, and offline mode. Break time is tracked separately and excluded from study totals.
         </p>
       </div>
+
+      {/* Unusually Long Inactivity Detection Banner */}
+      {inactivityGapMinutes !== null && (
+        <Card className="border-amber-500/40 bg-amber-500/10">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5 text-xs text-amber-100">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+              <div>
+                <p className="font-semibold">Detected ~{inactivityGapMinutes} minutes of timer inactivity</p>
+                <p className="mt-0.5 text-amber-200/85">
+                  Should these elapsed minutes count as Study (e.g. offline desk reading) or be excluded into Break records?
+                </p>
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => void resolveInactivityGap(true)}
+                className="rounded-xl bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-white"
+              >
+                Keep as Study
+              </button>
+              <button
+                type="button"
+                onClick={() => void resolveInactivityGap(false)}
+                className="rounded-xl border border-amber-400/40 bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold text-amber-200"
+              >
+                Exclude as Break
+              </button>
+            </div>
+          </div>
+        </Card>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Main Timer Card */}
@@ -277,17 +336,49 @@ export function FocusPage() {
             </div>
           </div>
 
-          <div className="mt-4">
-            <label htmlFor="ft-notes" className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
-              Session notes
-            </label>
-            <input
-              id="ft-notes"
-              value={timer.notes}
-              onChange={(e) => void updateMeta({ notes: e.target.value })}
-              placeholder="What are you targeting in this block?"
-              className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-base)] px-3 py-2 text-sm"
-            />
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-[220px] flex-1">
+              <label htmlFor="ft-notes" className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
+                Session notes
+              </label>
+              <input
+                id="ft-notes"
+                value={timer.notes}
+                onChange={(e) => void updateMeta({ notes: e.target.value })}
+                placeholder="What are you targeting in this block?"
+                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-base)] px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="flex flex-wrap items-end gap-2">
+              <button
+                type="button"
+                onClick={() => void updateMeta({ distractions: (timer.distractions || 0) + 1 })}
+                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              >
+                + Log Distraction ({timer.distractions || 0})
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleSound(!soundEnabled)}
+                aria-pressed={soundEnabled}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)]"
+              >
+                {soundEnabled ? <Bell className="h-3.5 w-3.5 text-[var(--accent-cyan)]" /> : <BellOff className="h-3.5 w-3.5" />}
+                {soundEnabled ? 'Chime On' : 'Muted'}
+              </button>
+              {soundEnabled && (
+                <input
+                  type="range"
+                  min={0.1}
+                  max={1}
+                  step={0.1}
+                  value={soundVolume}
+                  onChange={(e) => setSoundVolume(Number(e.target.value))}
+                  aria-label="Timer chime volume"
+                  className="w-16"
+                />
+              )}
+            </div>
           </div>
         </Card>
 
@@ -360,6 +451,39 @@ export function FocusPage() {
               Add Manual Time
             </button>
           </form>
+
+          {/* Separate Break Tracking (Excluded from study totals) */}
+          <div className="mt-5 border-t border-[var(--border-subtle)] pt-4">
+            <div className="flex items-center justify-between text-xs">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
+                <Coffee className="h-3.5 w-3.5 text-amber-300" />
+                Log Break (Excluded from Study Hours)
+              </span>
+              <span className="font-mono-num text-[var(--text-muted)]">{breakLogs?.length ?? 0} logged</span>
+            </div>
+            <div className="mt-2 flex gap-2">
+              <input
+                type="number"
+                min={3}
+                max={120}
+                value={breakMinutes}
+                onChange={(e) => setBreakMinutes(Number(e.target.value))}
+                aria-label="Break minutes"
+                className="w-20 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-base)] px-2.5 py-1.5 text-xs font-mono-num"
+              />
+              <button
+                type="button"
+                onClick={async () => {
+                  await logBreakMinutes(breakMinutes, 'Rest / Break interval');
+                  setBreakNotice(true);
+                  setTimeout(() => setBreakNotice(false), 2000);
+                }}
+                className="flex-1 rounded-xl border border-[var(--border-subtle)] px-3 py-1.5 text-xs font-medium hover:border-[var(--border-strong)]"
+              >
+                {breakNotice ? 'Break Logged ✓' : 'Record Break'}
+              </button>
+            </div>
+          </div>
         </Card>
       </div>
 
@@ -418,6 +542,67 @@ export function FocusPage() {
           </div>
         )}
       </Card>
+
+      {/* Post-Session Review Modal */}
+      {lastCompleted && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
+          <div className="w-full max-w-md space-y-4 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-card)] p-6 shadow-2xl">
+            <h3 className="font-display text-lg font-bold text-[var(--text-primary)]">Focus Session Complete</h3>
+            <div className="grid grid-cols-2 gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3.5 text-xs">
+              <div>
+                <span className="text-[var(--text-muted)]">Subject / Chapter</span>
+                <div className="font-semibold text-[var(--text-primary)]">
+                  {lastCompleted.subject}
+                  {lastCompleted.chapterName ? ` · ${lastCompleted.chapterName}` : ''}
+                </div>
+              </div>
+              <div>
+                <span className="text-[var(--text-muted)]">Net Focus Time</span>
+                <div className="font-mono-num font-bold text-[var(--accent-cyan)]">
+                  {formatHoursMinutes(lastCompleted.durationSeconds)}
+                </div>
+              </div>
+              <div>
+                <span className="text-[var(--text-muted)]">Mode / Type</span>
+                <div className="font-semibold">{lastCompleted.studyType}</div>
+              </div>
+              <div>
+                <span className="text-[var(--text-muted)]">Distractions Logged</span>
+                <div className="font-mono-num font-semibold">{lastCompleted.distractions}</div>
+              </div>
+            </div>
+            {lastCompleted.notes && (
+              <p className="text-xs text-[var(--text-secondary)]">Notes: {lastCompleted.notes}</p>
+            )}
+            <div className="flex flex-wrap justify-between gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const summary = lastCompleted;
+                  clearLastCompleted();
+                  openMynoWithPrompt(
+                    'mentor',
+                    `I just finished ${Math.round(summary.durationSeconds / 60)} min of ${summary.studyType} in ${summary.subject}${
+                      summary.chapterName ? ` (${summary.chapterName})` : ''
+                    } with ${summary.distractions} distractions. Should I log a practice set or update chapter progress next?`,
+                  );
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--accent-electric)]/35 bg-[var(--accent-soft)] px-3.5 py-2 text-xs font-semibold text-[var(--accent-cyan)]"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                Review with Myno AI
+              </button>
+              <button
+                type="button"
+                onClick={clearLastCompleted}
+                className="rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Edit Session Modal */}
       {editingSession && (

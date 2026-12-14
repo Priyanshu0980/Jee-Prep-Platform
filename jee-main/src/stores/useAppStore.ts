@@ -20,17 +20,23 @@ export interface TimerState {
   chapterName: string;
   studyType: StudyType;
   notes: string;
+  distractions: number;
   startedAtMs: number | null;
   accumulatedMs: number;
   clientOpId: string;
 }
 
+export type RightPanelKind = 'myno' | 'quick_actions' | 'chapter' | 'task' | 'test' | null;
+
 interface AppState {
   theme: ThemeMode;
+  resolvedTheme: 'dark' | 'light';
   accent: AccentTheme;
   density: DensityMode;
   sidebarCollapsed: boolean;
   commandPaletteOpen: boolean;
+  rightPanel: RightPanelKind;
+  rightPanelTitle: string;
   mynoOpen: boolean;
   mynoMode: AiMode;
   mynoContext: MynoPageContext;
@@ -48,6 +54,7 @@ interface AppState {
   setDensity: (density: DensityMode) => void;
   toggleSidebar: () => void;
   setCommandPaletteOpen: (open: boolean) => void;
+  setRightPanel: (panel: RightPanelKind, title?: string) => void;
   setMynoOpen: (open: boolean) => void;
   setMynoMode: (mode: AiMode) => void;
   setMynoContext: (ctx: Partial<MynoPageContext>) => void;
@@ -75,30 +82,64 @@ const DEFAULT_TIMER: TimerState = {
   chapterName: '',
   studyType: 'Study',
   notes: '',
+  distractions: 0,
   startedAtMs: null,
   accumulatedMs: 0,
   clientOpId: '',
 };
 
+function resolveEffectiveTheme(theme: ThemeMode): 'dark' | 'light' {
+  if (theme === 'light') return 'light';
+  if (theme === 'system' && typeof window !== 'undefined' && window.matchMedia) {
+    return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  }
+  return 'dark';
+}
+
+function applyThemeToDom(theme: ThemeMode) {
+  const effective = resolveEffectiveTheme(theme);
+  try {
+    localStorage.setItem('canonevent_theme', theme);
+    document.documentElement.dataset.theme = effective;
+  } catch {
+    // ignore
+  }
+  return effective;
+}
+
 function readInitialTheme(): ThemeMode {
   try {
     const v = localStorage.getItem('canonevent_theme') || localStorage.getItem('apexjee_theme');
-    if (v === 'light' || v === 'dark' || v === 'amoled') return v;
+    if (v === 'light' || v === 'dark' || v === 'system' || v === 'amoled') return v;
   } catch {
     // ignore
   }
   return 'dark';
 }
 
+function readInitialSidebarCollapsed(): boolean {
+  try {
+    return localStorage.getItem('canonevent_sidebar_collapsed') === 'true';
+  } catch {
+    return false;
+  }
+}
+
+const initialTheme = readInitialTheme();
+const initialResolved = typeof document !== 'undefined' ? applyThemeToDom(initialTheme) : 'dark';
+
 export const useAppStore = create<AppState>((set) => ({
-  theme: readInitialTheme(),
+  theme: initialTheme,
+  resolvedTheme: initialResolved,
   accent: 'electric-blue',
   density: 'comfortable',
-  sidebarCollapsed: false,
+  sidebarCollapsed: readInitialSidebarCollapsed(),
   commandPaletteOpen: false,
+  rightPanel: null,
+  rightPanelTitle: 'Contextual Panel',
   mynoOpen: false,
   mynoMode: 'mentor',
-  mynoContext: { route: '/app', pageLabel: 'Overview' },
+  mynoContext: { route: '/app', pageLabel: 'Dashboard' },
   pendingMynoPrompt: null,
   syncStatus: typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'synced',
   pendingOutboxCount: 0,
@@ -109,13 +150,8 @@ export const useAppStore = create<AppState>((set) => ({
   timer: { ...DEFAULT_TIMER, clientOpId: crypto.randomUUID() },
 
   setTheme: (theme) => {
-    try {
-      localStorage.setItem('canonevent_theme', theme);
-      document.documentElement.dataset.theme = theme;
-    } catch {
-      // ignore
-    }
-    set({ theme });
+    const resolvedTheme = applyThemeToDom(theme);
+    set({ theme, resolvedTheme });
   },
 
   setAccent: (accent) => {
@@ -128,8 +164,21 @@ export const useAppStore = create<AppState>((set) => ({
   },
 
   setDensity: (density) => set({ density }),
-  toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
+
+  toggleSidebar: () =>
+    set((s) => {
+      const next = !s.sidebarCollapsed;
+      try {
+        localStorage.setItem('canonevent_sidebar_collapsed', String(next));
+      } catch {
+        // ignore
+      }
+      return { sidebarCollapsed: next };
+    }),
+
   setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
+  setRightPanel: (panel, title) =>
+    set({ rightPanel: panel, rightPanelTitle: title || 'Contextual Assistant' }),
   setMynoOpen: (open) => set({ mynoOpen: open }),
   setMynoMode: (mode) => set({ mynoMode: mode }),
   setMynoContext: (ctx) => set((s) => ({ mynoContext: { ...s.mynoContext, ...ctx } })),
@@ -159,7 +208,7 @@ export const useAppStore = create<AppState>((set) => ({
           read: false,
         },
         ...s.notifications,
-      ].slice(0, 20),
+      ].slice(0, 25),
     })),
 
   markNotificationsRead: () =>
@@ -183,3 +232,13 @@ export const useAppStore = create<AppState>((set) => ({
       },
     })),
 }));
+
+// Keep System theme synchronized if OS appearance changes
+if (typeof window !== 'undefined' && window.matchMedia) {
+  window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
+    const st = useAppStore.getState();
+    if (st.theme === 'system') {
+      st.setTheme('system');
+    }
+  });
+}

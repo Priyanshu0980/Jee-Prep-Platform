@@ -1,7 +1,8 @@
-import type { Subject } from '../types/domain';
+import type { ChemistryDivision, Subject } from '../types/domain';
 
 export interface CatalogChapter {
   subject: Subject;
+  division?: ChemistryDivision;
   name: string;
   unit_name: string;
   is_main: boolean;
@@ -254,6 +255,7 @@ export const DEFAULT_JEE_CATALOG: CatalogChapter[] = [
   // ================= CHEMISTRY =================
   {
     subject: 'Chemistry',
+    division: 'Physical',
     name: 'Some Basic Concepts in Chemistry',
     unit_name: 'Physical Chemistry',
     is_main: true,
@@ -263,6 +265,7 @@ export const DEFAULT_JEE_CATALOG: CatalogChapter[] = [
   },
   {
     subject: 'Chemistry',
+    division: 'Physical',
     name: 'Atomic Structure',
     unit_name: 'Physical Chemistry',
     is_main: true,
@@ -272,6 +275,7 @@ export const DEFAULT_JEE_CATALOG: CatalogChapter[] = [
   },
   {
     subject: 'Chemistry',
+    division: 'Physical',
     name: 'States of Matter (Gaseous & Liquid)',
     unit_name: 'Physical Chemistry',
     is_main: false,
@@ -281,6 +285,7 @@ export const DEFAULT_JEE_CATALOG: CatalogChapter[] = [
   },
   {
     subject: 'Chemistry',
+    division: 'Inorganic',
     name: 'Chemical Bonding & Molecular Structure',
     unit_name: 'Inorganic / Physical',
     is_main: true,
@@ -290,6 +295,7 @@ export const DEFAULT_JEE_CATALOG: CatalogChapter[] = [
   },
   {
     subject: 'Chemistry',
+    division: 'Physical',
     name: 'Chemical Thermodynamics',
     unit_name: 'Physical Chemistry',
     is_main: true,
@@ -299,6 +305,7 @@ export const DEFAULT_JEE_CATALOG: CatalogChapter[] = [
   },
   {
     subject: 'Chemistry',
+    division: 'Physical',
     name: 'Solutions',
     unit_name: 'Physical Chemistry',
     is_main: true,
@@ -308,6 +315,7 @@ export const DEFAULT_JEE_CATALOG: CatalogChapter[] = [
   },
   {
     subject: 'Chemistry',
+    division: 'Physical',
     name: 'Chemical & Ionic Equilibrium',
     unit_name: 'Physical Chemistry',
     is_main: true,
@@ -317,6 +325,7 @@ export const DEFAULT_JEE_CATALOG: CatalogChapter[] = [
   },
   {
     subject: 'Chemistry',
+    division: 'Physical',
     name: 'Redox Reactions & Electrochemistry',
     unit_name: 'Physical Chemistry',
     is_main: true,
@@ -326,6 +335,7 @@ export const DEFAULT_JEE_CATALOG: CatalogChapter[] = [
   },
   {
     subject: 'Chemistry',
+    division: 'Physical',
     name: 'Chemical Kinetics',
     unit_name: 'Physical Chemistry',
     is_main: true,
@@ -335,6 +345,7 @@ export const DEFAULT_JEE_CATALOG: CatalogChapter[] = [
   },
   {
     subject: 'Chemistry',
+    division: 'Physical',
     name: 'Surface Chemistry',
     unit_name: 'Physical Chemistry',
     is_main: false,
@@ -344,6 +355,7 @@ export const DEFAULT_JEE_CATALOG: CatalogChapter[] = [
   },
   {
     subject: 'Chemistry',
+    division: 'Inorganic',
     name: 'Periodicity in Properties',
     unit_name: 'Inorganic Chemistry',
     is_main: true,
@@ -353,6 +365,7 @@ export const DEFAULT_JEE_CATALOG: CatalogChapter[] = [
   },
   {
     subject: 'Chemistry',
+    division: 'Inorganic',
     name: 'p-Block Elements (Groups 13–18)',
     unit_name: 'Inorganic Chemistry',
     is_main: true,
@@ -362,6 +375,7 @@ export const DEFAULT_JEE_CATALOG: CatalogChapter[] = [
   },
   {
     subject: 'Chemistry',
+    division: 'Inorganic',
     name: 'd- and f-Block Elements',
     unit_name: 'Inorganic Chemistry',
     is_main: true,
@@ -371,6 +385,7 @@ export const DEFAULT_JEE_CATALOG: CatalogChapter[] = [
   },
   {
     subject: 'Chemistry',
+    division: 'Inorganic',
     name: 'Coordination Compounds',
     unit_name: 'Inorganic Chemistry',
     is_main: true,
@@ -380,6 +395,7 @@ export const DEFAULT_JEE_CATALOG: CatalogChapter[] = [
   },
   {
     subject: 'Chemistry',
+    division: 'Inorganic',
     name: 'Hydrogen, s-Block & Metallurgy',
     unit_name: 'Inorganic Chemistry',
     is_main: false,
@@ -389,6 +405,7 @@ export const DEFAULT_JEE_CATALOG: CatalogChapter[] = [
   },
   {
     subject: 'Chemistry',
+    division: 'Organic',
     name: 'General Organic Chemistry & Isomerism',
     unit_name: 'Organic Chemistry',
     is_main: true,
@@ -398,6 +415,7 @@ export const DEFAULT_JEE_CATALOG: CatalogChapter[] = [
   },
   {
     subject: 'Chemistry',
+    division: 'Organic',
     name: 'Hydrocarbons',
     unit_name: 'Organic Chemistry',
     is_main: true,
@@ -407,6 +425,7 @@ export const DEFAULT_JEE_CATALOG: CatalogChapter[] = [
   },
   {
     subject: 'Chemistry',
+    division: 'Organic',
     name: 'Organic Compounds Containing Halogens',
     unit_name: 'Organic Chemistry',
     is_main: true,
@@ -416,6 +435,7 @@ export const DEFAULT_JEE_CATALOG: CatalogChapter[] = [
   },
   {
     subject: 'Chemistry',
+    division: 'Organic',
     name: 'Alcohols, Phenols and Ethers',
     unit_name: 'Organic Chemistry',
     is_main: true,
@@ -425,6 +445,7 @@ export const DEFAULT_JEE_CATALOG: CatalogChapter[] = [
   },
   {
     subject: 'Chemistry',
+    division: 'Organic',
     name: 'Aldehydes, Ketones & Carboxylic Acids',
     unit_name: 'Organic Chemistry',
     is_main: true,
@@ -434,6 +455,7 @@ export const DEFAULT_JEE_CATALOG: CatalogChapter[] = [
   },
   {
     subject: 'Chemistry',
+    division: 'Organic',
     name: 'Organic Compounds Containing Nitrogen',
     unit_name: 'Organic Chemistry',
     is_main: true,
@@ -443,6 +465,7 @@ export const DEFAULT_JEE_CATALOG: CatalogChapter[] = [
   },
   {
     subject: 'Chemistry',
+    division: 'Organic',
     name: 'Biomolecules',
     unit_name: 'Organic Chemistry',
     is_main: true,

@@ -1,19 +1,34 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
-import { getAuthRedirectUrl, isSupabaseConfigured, supabase } from '../lib/supabase/client';
+import {
+  getAuthRedirectUrl,
+  isInviteOnlyEnabled,
+  isSupabaseConfigured,
+  supabase,
+} from '../lib/supabase/client';
 import { clearAllLocalDataForUser, db } from '../lib/offline/db';
 import { getPendingOutboxCount, pullUserSnapshotFromSupabase, syncOutbox } from '../lib/offline/syncEngine';
 import { DEFAULT_JEE_CATALOG, SYLLABUS_VERSION } from '../data/jeeSyllabusCatalog';
+import { checkAccessGrant, claimInitialOwner, claimInviteCode } from '../services/platformService';
 import type { UserProfile } from '../types/domain';
 import { useAppStore } from '../stores/useAppStore';
+
+export type AccessGateStatus = 'checking' | 'allowed' | 'invite_required' | 'owner_bootstrap';
 
 interface AuthContextValue {
   user: User | null;
   session: Session | null;
   profile: UserProfile | null;
   loading: boolean;
+  loadingStage: string;
+  authError: string | null;
   supabaseReady: boolean;
+  accessStatus: AccessGateStatus;
+  accessRole: 'owner' | 'admin' | 'member' | null;
   signInWithGoogle: () => Promise<void>;
+  claimOwnerAccess: () => Promise<void>;
+  claimInviteAccess: (inviteCode: string) => Promise<void>;
+  retryBootstrap: () => Promise<void>;
   signOut: (forceDiscardUnsynced?: boolean) => Promise<{ blockedByUnsynced: boolean; pendingCount: number }>;
   refreshProfile: () => Promise<void>;
   seedInitialSyllabusIfEmpty: (userId: string) => Promise<void>;
@@ -26,7 +41,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadingStage, setLoadingStage] = useState('Initializing CanonEvent');
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [accessStatus, setAccessStatus] = useState<AccessGateStatus>('allowed');
+  const [accessRole, setAccessRole] = useState<'owner' | 'admin' | 'member' | null>(null);
   const { setTheme, setAccent, setDensity } = useAppStore();
+
+  const verifyInviteAccess = useCallback(async () => {
+    if (!isInviteOnlyEnabled || !isSupabaseConfigured || !navigator.onLine) {
+      setAccessStatus('allowed');
+      return 'allowed' as AccessGateStatus;
+    }
+    try {
+      const grant = await checkAccessGrant();
+      if (grant.allowed) {
+        setAccessStatus('allowed');
+        setAccessRole(grant.role);
+        return 'allowed' as AccessGateStatus;
+      }
+      const next: AccessGateStatus = grant.bootstrapOwnerAvailable ? 'owner_bootstrap' : 'invite_required';
+      setAccessStatus(next);
+      setAccessRole(null);
+      return next;
+    } catch {
+      // If auth-access Edge Function hasn't been deployed yet on fresh setup, fall back transparently
+      setAccessStatus('allowed');
+      return 'allowed' as AccessGateStatus;
+    }
+  }, []);
 
   const loadLocalProfile = useCallback(
     async (uid: string, authUser?: User | null) => {
@@ -89,6 +131,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       id: crypto.randomUUID(),
       user_id: uid,
       subject: item.subject,
+      division: item.division ?? 'General',
       name: item.name,
       unit_name: item.unit_name,
       syllabus_version: SYLLABUS_VERSION,
@@ -123,53 +166,71 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await loadLocalProfile(user.id, user);
   }, [loadLocalProfile, user]);
 
-  useEffect(() => {
-    let mounted = true;
+  const bootstrap = useCallback(async () => {
+    setLoading(true);
+    setAuthError(null);
+    setLoadingStage('Initializing CanonEvent');
 
-    async function bootstrap() {
-      if (!supabase) {
-        if (mounted) setLoading(false);
-        return;
-      }
-      try {
-        const { data } = await supabase.auth.getSession();
-        if (!mounted) return;
-        const s = data.session ?? null;
-        setSession(s);
-        setUser(s?.user ?? null);
-
-        if (s?.user) {
-          await loadLocalProfile(s.user.id, s.user);
-          if (navigator.onLine) {
-            await pullUserSnapshotFromSupabase(s.user.id).catch(() => {});
-            await loadLocalProfile(s.user.id, s.user);
-          }
-        }
-      } finally {
-        if (mounted) setLoading(false);
-      }
+    if (!supabase) {
+      setLoading(false);
+      return;
     }
 
-    bootstrap();
+    // Never allow infinite loading screen — 10s failsafe timeout
+    const timeoutId = setTimeout(() => {
+      setLoading(false);
+      setAuthError('Session check timed out. Retry or continue offline if already signed in.');
+    }, 10000);
 
-    if (!supabase) return () => { mounted = false; };
+    try {
+      setLoadingStage('Securing your session');
+      const { data, error } = await supabase.auth.getSession();
+      if (error) throw error;
+
+      const s = data.session ?? null;
+      setSession(s);
+      setUser(s?.user ?? null);
+
+      if (s?.user) {
+        setLoadingStage('Connecting to your preparation data');
+        await verifyInviteAccess();
+        await loadLocalProfile(s.user.id, s.user);
+        if (navigator.onLine) {
+          await pullUserSnapshotFromSupabase(s.user.id).catch(() => {});
+          await loadLocalProfile(s.user.id, s.user);
+        }
+        setLoadingStage('Preparing your dashboard');
+      }
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Unable to restore session.');
+    } finally {
+      clearTimeout(timeoutId);
+      setLoading(false);
+    }
+  }, [loadLocalProfile, verifyInviteAccess]);
+
+  useEffect(() => {
+    void bootstrap();
+
+    if (!supabase) return;
 
     const { data: sub } = supabase.auth.onAuthStateChange(async (_event, nextSession) => {
-      if (!mounted) return;
       setSession(nextSession);
       setUser(nextSession?.user ?? null);
       if (nextSession?.user) {
+        await verifyInviteAccess();
         await loadLocalProfile(nextSession.user.id, nextSession.user);
       } else {
         setProfile(null);
+        setAccessStatus('allowed');
+        setAccessRole(null);
       }
     });
 
     return () => {
-      mounted = false;
       sub.subscription.unsubscribe();
     };
-  }, [loadLocalProfile]);
+  }, [bootstrap, loadLocalProfile, verifyInviteAccess]);
 
   const signInWithGoogle = useCallback(async () => {
     if (!supabase) {
@@ -198,6 +259,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const claimOwnerAccess = useCallback(async () => {
+    const res = await claimInitialOwner();
+    if (res.allowed) {
+      setAccessStatus('allowed');
+      setAccessRole('owner');
+    }
+  }, []);
+
+  const claimInviteAccess = useCallback(async (inviteCode: string) => {
+    const res = await claimInviteCode(inviteCode);
+    if (res.allowed) {
+      setAccessStatus('allowed');
+      setAccessRole((res.role as 'owner' | 'admin' | 'member') || 'member');
+    }
+  }, []);
+
   const signOut = useCallback(
     async (forceDiscardUnsynced = false) => {
       if (user) {
@@ -211,11 +288,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await clearAllLocalDataForUser(user.id).catch(() => {});
       }
       if (supabase) {
-        await supabase.auth.signOut({ scope: 'local' });
+        await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+      }
+      try {
+        localStorage.removeItem('canonevent-supabase-auth');
+      } catch {
+        // ignore
       }
       setSession(null);
       setUser(null);
       setProfile(null);
+      setAccessStatus('allowed');
+      setAccessRole(null);
       return { blockedByUnsynced: false, pendingCount: 0 };
     },
     [user],
@@ -228,8 +312,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         session,
         profile,
         loading,
+        loadingStage,
+        authError,
         supabaseReady: isSupabaseConfigured,
+        accessStatus,
+        accessRole,
         signInWithGoogle,
+        claimOwnerAccess,
+        claimInviteAccess,
+        retryBootstrap: bootstrap,
         signOut,
         refreshProfile,
         seedInitialSyllabusIfEmpty,
